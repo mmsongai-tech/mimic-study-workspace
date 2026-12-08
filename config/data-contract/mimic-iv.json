@@ -1,0 +1,180 @@
+{
+  "schema_version": "1.0.0",
+  "contract_version": "1.0.0",
+  "data_version": "3.1",
+  "provenance": "Table and column names of the public MIMIC-IV 3.1 schema (PhysioNet). Lists what the question workspace reads from the archive: cohort extraction (concept pack and variable definitions), variable search (dictionaries), the derived-variable layer (scripts/derived) and the dictionary index (scripts/build-dictionary-index.py). Names only: no data values, counts or file sizes.",
+  "uses": {
+    "questions": { "zh": "回答问题时挑选病人和读取变量", "en": "selecting patients and reading variables when a question is answered" },
+    "variable_search": { "zh": "按名称查找化验、ICU 项目、诊断、操作和药品", "en": "finding laboratory items, ICU items, diagnoses, procedures and drugs by name" },
+    "derived_layer": { "zh": "安装时建立衍生变量层（急性肾损伤、eGFR、再入院、SOFA、器官支持等）", "en": "building the derived-variable layer at install (acute kidney injury, eGFR, readmission, SOFA, organ support and others)" },
+    "dictionary_index": { "zh": "安装时建立字典索引（“变量”页面和定义核查）", "en": "building the dictionary index at install (the Variables page and the definition checks)" }
+  },
+  "tables": [
+    {
+      "module": "hosp", "table": "patients", "requirement": "required",
+      "columns": ["subject_id", "gender", "anchor_age", "anchor_year", "dod"],
+      "used_by": ["questions", "derived_layer"],
+      "content": { "zh": "患者基本信息（性别、年龄、死亡日期）", "en": "patients (sex, age, date of death)" }
+    },
+    {
+      "module": "hosp", "table": "admissions", "requirement": "required",
+      "columns": ["subject_id", "hadm_id", "admittime", "dischtime", "deathtime", "admission_type", "race", "hospital_expire_flag"],
+      "used_by": ["questions", "derived_layer"],
+      "content": { "zh": "住院记录（入院和出院时间、住院期间死亡）", "en": "hospital admissions (admission and discharge times, death in hospital)" }
+    },
+    {
+      "module": "hosp", "table": "diagnoses_icd", "requirement": "required",
+      "columns": ["subject_id", "hadm_id", "seq_num", "icd_code", "icd_version"],
+      "used_by": ["questions", "derived_layer", "dictionary_index"],
+      "content": { "zh": "诊断编码（ICD）", "en": "diagnosis codes (ICD)" }
+    },
+    {
+      "module": "hosp", "table": "d_icd_diagnoses", "requirement": "required",
+      "columns": ["icd_code", "icd_version", "long_title"],
+      "used_by": ["variable_search", "dictionary_index"],
+      "content": { "zh": "诊断编码字典", "en": "diagnosis code dictionary" }
+    },
+    {
+      "module": "hosp", "table": "procedures_icd", "requirement": "required",
+      "columns": ["subject_id", "hadm_id", "seq_num", "chartdate", "icd_code", "icd_version"],
+      "used_by": ["questions", "dictionary_index"],
+      "content": { "zh": "操作编码（ICD）", "en": "procedure codes (ICD)" }
+    },
+    {
+      "module": "hosp", "table": "d_icd_procedures", "requirement": "required",
+      "columns": ["icd_code", "icd_version", "long_title"],
+      "used_by": ["variable_search", "dictionary_index"],
+      "content": { "zh": "操作编码字典", "en": "procedure code dictionary" }
+    },
+    {
+      "module": "hosp", "table": "labevents", "requirement": "required",
+      "columns": ["subject_id", "hadm_id", "itemid", "charttime", "valuenum", "valueuom"],
+      "used_by": ["questions", "derived_layer", "dictionary_index"],
+      "content": { "zh": "化验结果", "en": "laboratory results" }
+    },
+    {
+      "module": "hosp", "table": "d_labitems", "requirement": "required",
+      "columns": ["itemid", "label", "fluid", "category"],
+      "used_by": ["variable_search", "dictionary_index"],
+      "content": { "zh": "化验项目字典", "en": "laboratory item dictionary" }
+    },
+    {
+      "module": "hosp", "table": "prescriptions", "requirement": "required",
+      "columns": ["subject_id", "hadm_id", "starttime", "stoptime", "drug", "dose_val_rx", "dose_unit_rx", "route"],
+      "used_by": ["questions", "variable_search", "derived_layer", "dictionary_index"],
+      "content": { "zh": "处方用药", "en": "prescriptions" }
+    },
+    {
+      "module": "hosp", "table": "microbiologyevents", "requirement": "required",
+      "columns": ["hadm_id", "chartdate", "charttime"],
+      "used_by": ["derived_layer"],
+      "content": { "zh": "微生物培养（衍生变量层用它判断脓毒症）", "en": "microbiology cultures (the derived layer uses them for sepsis)" }
+    },
+    {
+      "module": "hosp", "table": "services", "requirement": "required",
+      "columns": ["hadm_id", "transfertime", "curr_service"],
+      "used_by": ["derived_layer"],
+      "content": { "zh": "住院科室（衍生变量层用它计算 SAPS II 评分）", "en": "hospital services (the derived layer uses them for the SAPS II score)" }
+    },
+    {
+      "module": "icu", "table": "icustays", "requirement": "required",
+      "columns": ["subject_id", "hadm_id", "stay_id", "intime", "outtime", "los"],
+      "used_by": ["questions", "derived_layer"],
+      "content": { "zh": "ICU 入科记录", "en": "ICU stays" }
+    },
+    {
+      "module": "icu", "table": "d_items", "requirement": "required",
+      "columns": ["itemid", "label", "category", "linksto"],
+      "used_by": ["variable_search", "dictionary_index"],
+      "content": { "zh": "ICU 项目字典", "en": "ICU item dictionary" }
+    },
+    {
+      "module": "icu", "table": "chartevents", "requirement": "required",
+      "columns": ["subject_id", "hadm_id", "stay_id", "itemid", "charttime", "value", "valuenum", "valueuom"],
+      "used_by": ["questions", "derived_layer", "dictionary_index"],
+      "content": { "zh": "ICU 生命体征和护理记录", "en": "ICU vital signs and charted observations" }
+    },
+    {
+      "module": "icu", "table": "inputevents", "requirement": "required",
+      "columns": ["subject_id", "hadm_id", "stay_id", "itemid", "starttime", "endtime", "amount", "amountuom", "rate", "rateuom"],
+      "used_by": ["questions", "derived_layer", "dictionary_index"],
+      "content": { "zh": "ICU 输液和静脉用药", "en": "ICU infusions and intravenous drugs" }
+    },
+    {
+      "module": "icu", "table": "outputevents", "requirement": "required",
+      "columns": ["subject_id", "hadm_id", "stay_id", "itemid", "charttime", "value", "valueuom"],
+      "used_by": ["questions", "derived_layer", "dictionary_index"],
+      "content": { "zh": "ICU 出量（例如尿量）", "en": "ICU outputs (such as urine)" }
+    },
+    {
+      "module": "icu", "table": "procedureevents", "requirement": "required",
+      "columns": ["subject_id", "hadm_id", "stay_id", "itemid", "starttime", "endtime", "value"],
+      "used_by": ["questions", "derived_layer"],
+      "content": { "zh": "ICU 操作（例如机械通气、透析）", "en": "ICU procedures (such as ventilation and dialysis)" }
+    },
+    {
+      "module": "hosp", "table": "omr", "requirement": "optional", "columns": [], "used_by": ["questions"],
+      "content": { "zh": "门诊测量（体重、身高、BMI、血压）", "en": "outpatient measurements (weight, height, BMI, blood pressure)" },
+      "without": { "zh": "问到门诊记录里的体重、身高、BMI 或血压时会停下", "en": "questions on outpatient weight, height, BMI or blood pressure stop" }
+    },
+    {
+      "module": "hosp", "table": "transfers", "requirement": "optional", "columns": [], "used_by": ["questions"],
+      "content": { "zh": "转科和病区记录", "en": "ward and unit transfers" },
+      "without": { "zh": "问到病区或转科时会停下", "en": "questions on wards or transfers stop" }
+    },
+    {
+      "module": "hosp", "table": "emar", "requirement": "optional", "columns": [], "used_by": ["questions"],
+      "content": { "zh": "电子给药记录", "en": "electronic medication administration records" },
+      "without": { "zh": "问到实际给药记录里的字段时会停下（处方用药照常）", "en": "questions on fields of the administration records stop (prescriptions still work)" }
+    },
+    {
+      "module": "hosp", "table": "emar_detail", "requirement": "optional", "columns": [], "used_by": ["questions"],
+      "content": { "zh": "电子给药记录的明细", "en": "details of the medication administration records" },
+      "without": { "zh": "问到给药明细（剂量、途径）时会停下（处方用药照常）", "en": "questions on administration details (dose, route) stop (prescriptions still work)" }
+    },
+    {
+      "module": "hosp", "table": "pharmacy", "requirement": "optional", "columns": [], "used_by": ["questions"],
+      "content": { "zh": "药房配药记录", "en": "pharmacy orders" },
+      "without": { "zh": "问到药房配药字段时会停下", "en": "questions on pharmacy order fields stop" }
+    },
+    {
+      "module": "hosp", "table": "poe", "requirement": "optional", "columns": [], "used_by": ["questions"],
+      "content": { "zh": "医嘱", "en": "provider orders" },
+      "without": { "zh": "问到医嘱字段时会停下", "en": "questions on order fields stop" }
+    },
+    {
+      "module": "hosp", "table": "poe_detail", "requirement": "optional", "columns": [], "used_by": ["questions"],
+      "content": { "zh": "医嘱明细", "en": "provider order details" },
+      "without": { "zh": "问到医嘱明细时会停下", "en": "questions on order details stop" }
+    },
+    {
+      "module": "hosp", "table": "hcpcsevents", "requirement": "optional", "columns": [], "used_by": ["questions"],
+      "content": { "zh": "HCPCS 计费编码", "en": "HCPCS billing codes" },
+      "without": { "zh": "问到 HCPCS 计费编码时会停下", "en": "questions on HCPCS billing codes stop" }
+    },
+    {
+      "module": "hosp", "table": "d_hcpcs", "requirement": "optional", "columns": [], "used_by": ["questions"],
+      "content": { "zh": "HCPCS 编码字典", "en": "HCPCS code dictionary" },
+      "without": { "zh": "问到 HCPCS 编码名称时会停下", "en": "questions on HCPCS code names stop" }
+    },
+    {
+      "module": "hosp", "table": "drgcodes", "requirement": "optional", "columns": [], "used_by": ["questions"],
+      "content": { "zh": "DRG 分组", "en": "DRG codes" },
+      "without": { "zh": "问到 DRG 分组时会停下", "en": "questions on DRG groups stop" }
+    },
+    {
+      "module": "icu", "table": "datetimeevents", "requirement": "optional", "columns": [], "used_by": ["questions"],
+      "content": { "zh": "ICU 日期时间记录（例如置管时间）", "en": "ICU date-time records (such as line insertion times)" },
+      "without": { "zh": "问到 ICU 日期时间类记录时会停下", "en": "questions on ICU date-time records stop" }
+    },
+    {
+      "module": "icu", "table": "ingredientevents", "requirement": "optional", "columns": [], "used_by": ["questions"],
+      "content": { "zh": "ICU 输液成分（例如热量、液体量）", "en": "ICU infusion ingredients (such as calories and fluid volume)" },
+      "without": { "zh": "问到 ICU 输液成分时会停下", "en": "questions on ICU infusion ingredients stop" }
+    }
+  ],
+  "unused_tables": [
+    { "module": "hosp", "table": "provider", "reason": "Provider identifiers only; never read." },
+    { "module": "icu", "table": "caregiver", "reason": "Caregiver identifiers only; never read." }
+  ]
+}

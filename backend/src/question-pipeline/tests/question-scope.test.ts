@@ -7,6 +7,10 @@ import { RStudyMethodExecutor } from "../../study-analysis/index.js";
 import { resolveBackendRuntimeConfig } from "../../runtime/index.js";
 import { lockQuestionPlan, PlanLockError, QuestionPipelineService } from "../index.js";
 
+// The rewriting is tested on a scope that refuses effect modification, as pilot 1 did; from pilot 2 effect modification is
+// allowed by default and only dose-response and mediation are rewritten (runtime-config).
+const REFUSING_SCOPE = resolveBackendRuntimeConfig().question_scope.allowed_study_types.filter((type) => type !== "effect_modification");
+
 // The release's question scope is a rule on study types: an aim of an excluded type is not planned and is reported with the
 // reason; the other aims of the same question are planned as usual. Synthetic frames and mappings only, no patient data.
 const catalog: ClinicalDatabaseCatalog = { schema_version: "1.0.0", data_model: "MIMIC-IV", source_service: "local", inspected_at: "2026-11-09T00:00:00.000Z", relation_count: 2, column_count: 8, relations: [
@@ -25,10 +29,12 @@ const review: StudyVariableMappingReview = { schema_version: "1.0.0", status: "r
   resolved("covariate", record("Sex", "patients", ["subject_id", "gender"], "categorical", "demographic")),
 ] };
 const extraction = (overrides: Partial<FrameExtraction>): FrameExtraction => ({ goal: "evaluate_treatment", outcome_kind: "event", dose_question: false, population: "住院患者", exposure: "某药", exposure_categories: [], comparator: "不用某药", outcomes: ["死亡"], composite_outcome: "", modifiers: [], mediators: [], predictors: [], time_window: "", ...overrides });
+// These tests are about the gate itself, so the rewriting of refused aims is off (no `nearest_answerable`, as with
+// question_scope.nearest_answerable.max_aims_per_question 0); nearest-answerable.test.ts covers it on.
 const serviceFor = (question: string, frames: StudyFrame[]) => new QuestionPipelineService({
   framing: { frame: async () => ({ frame_set: { schema_version: "1.0.0", original_question: question, frames: structuredClone(frames) }, audits: [] }) }, model: "test-model", data_source: { id: "simulated", version: "test" },
   catalog, archive_path: "/unused.zip", mapping: { assess: async () => review }, runner: { run: async () => { throw new Error("A draft reads no patient data."); } }, executor: new RStudyMethodExecutor({ timeout_ms: 1_000 }), output_dir: "/unused",
-  allowed_study_types: resolveBackendRuntimeConfig().question_scope.allowed_study_types,
+  allowed_study_types: REFUSING_SCOPE,
 });
 
 test("a mixed question keeps its main aim and reports the excluded part with the reason", async () => {

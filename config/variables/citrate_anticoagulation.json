@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0.0",
+  "version": "1.0.0",
+  "status": "team_reviewed",
+  "author": "platform-team",
+  "definition_id": "citrate_anticoagulation",
+  "kind": "drug",
+  "labels": {
+    "en": "Citrate anticoagulation (CRRT)",
+    "zh": "枸橼酸抗凝"
+  },
+  "synonyms": [
+    "citrate anticoagulation",
+    "regional citrate anticoagulation",
+    "RCA",
+    "citrate",
+    "ACD-A",
+    "枸橼酸抗凝",
+    "局部枸橼酸抗凝",
+    "枸橼酸盐抗凝",
+    "枸橼酸"
+  ],
+  "meaning": "Citrate given as an ICU infusion, almost always to anticoagulate the CRRT circuit (citrate, ACD-A citrate, trisodium citrate 0.4%).",
+  "drug": {
+    "input_item_ids": [
+      227526,
+      227528,
+      227529,
+      225164
+    ]
+  }
+}

@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
-import { access } from "node:fs/promises";
+import { access, cp, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   GeneratedAnalysisError,
   GeneratedAnalysisService,
@@ -99,6 +102,31 @@ with open(sys.argv[2], "w", encoding="utf-8") as handle:
   assert.equal(result.status, "completed");
   assert.deepEqual(result.aggregate_result, { n: 4, mean: 2.5 });
   assert.match(result.source_sha256, /^sha256:[a-f0-9]{64}$/u);
+});
+
+test("executes when its installation path contains spaces and non-ASCII characters", async (context) => {
+  try {
+    await access("/usr/bin/sandbox-exec");
+    await access(policy.python_binary);
+  } catch {
+    context.skip("macOS sandbox runtime is unavailable");
+    return;
+  }
+  if (!canApplyMacOsSandbox()) {
+    context.skip("macOS sandbox application is blocked by the parent test sandbox");
+    return;
+  }
+  const directory = await mkdtemp(join(tmpdir(), "mimic-研究 workspace-"));
+  try {
+    const copied = join(directory, "generated-analysis");
+    await cp(fileURLToPath(new URL("../", import.meta.url)), copied, { recursive: true });
+    const module = await import(pathToFileURL(join(copied, "services", "generated-analysis-service.ts")).href) as typeof import("../services/generated-analysis-service.js");
+    const source = `import json\nimport sys\nwith open(sys.argv[2], "w", encoding="utf-8") as handle:\n    json.dump({"n": 4, "mean": 2.5}, handle)\n`;
+    const result = await new module.GeneratedAnalysisService(policy).execute(plan(source), {});
+    assert.deepEqual(result.aggregate_result, { n: 4, mean: 2.5 });
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 });
 
 test("fails closed when generated output violates its aggregate contract", async (context) => {

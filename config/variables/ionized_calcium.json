@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0.0",
+  "version": "1.0.0",
+  "status": "team_reviewed",
+  "author": "platform-team",
+  "definition_id": "ionized_calcium",
+  "kind": "lab_or_chart",
+  "labels": {
+    "en": "Ionized calcium",
+    "zh": "离子钙"
+  },
+  "synonyms": [
+    "ionized calcium",
+    "free calcium",
+    "iCa",
+    "游离钙",
+    "血离子钙"
+  ],
+  "meaning": "Ionized (free) calcium in a blood gas sample (mmol/L).",
+  "items": {
+    "table": "labevents",
+    "item_ids": [
+      50808
+    ],
+    "unit": "mmol/L",
+    "valid_range": {
+      "min": 0.2,
+      "max": 5
+    },
+    "aggregation": "first"
+  }
+}

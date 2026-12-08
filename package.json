@@ -1,6 +1,6 @@
 {
   "name": "mimic-research-agent-platform",
-  "version": "0.1.0-pilot.1",
+  "version": "0.1.0-pilot.3",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -10,6 +10,7 @@
   "scripts": {
     "check": "npm run typecheck && npm run check:frontend && npm test",
     "check:frontend": "node --check frontend/research-workspace/api.js && node --check frontend/research-workspace/translations.js && node --check frontend/research-workspace/app.js && node --check frontend/research-workspace/developer.js && node --check frontend/research-workspace/audit.js && node --test frontend/research-workspace/app-contract.test.js",
+    "mappings:lock": "node --import tsx backend/src/entrypoints/lock-mapping-versions.ts",
     "report:local-aggregate": "node --import tsx backend/src/entrypoints/local-aggregate-report.ts",
     "local:confirmed-sessions": "node --import tsx backend/src/entrypoints/run-confirmed-local-sessions.ts",
     "report:setup": "zsh scripts/setup-report-runtime.zsh",

@@ -190,9 +190,22 @@
           "oneOf": [
             { "type": "object", "additionalProperties": false, "required": ["kind"], "properties": { "kind": { "const": "as_recorded" } } },
             { "type": "object", "additionalProperties": false, "required": ["kind"], "properties": { "kind": { "const": "binary_presence" } } },
-            { "type": "object", "additionalProperties": false, "required": ["kind", "operator", "value"], "properties": { "kind": { "const": "threshold" }, "operator": { "enum": ["gt", "gte", "lt", "lte"] }, "value": { "type": "number" }, "unit": { "$ref": "#/$defs/nonEmptyText" } } }
+            { "type": "object", "additionalProperties": false, "required": ["kind", "operator", "value"], "properties": { "kind": { "const": "threshold" }, "operator": { "enum": ["gt", "gte", "lt", "lte"] }, "value": { "type": "number" }, "unit": { "$ref": "#/$defs/nonEmptyText" } } },
+            { "type": "object", "additionalProperties": false, "required": ["kind", "groups"], "properties": { "kind": { "const": "stated_groups" }, "groups": { "type": "array", "items": { "$ref": "#/$defs/statedGroup" } }, "unit": { "$ref": "#/$defs/nonEmptyText" } } }
           ]
         }
+      }
+    },
+    "statedGroup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label"],
+      "properties": {
+        "label": { "$ref": "#/$defs/nonEmptyText" },
+        "lower": { "type": "number" },
+        "lower_inclusive": { "type": "boolean" },
+        "upper": { "type": "number" },
+        "upper_inclusive": { "type": "boolean" }
       }
     },
     "effectModifier": {

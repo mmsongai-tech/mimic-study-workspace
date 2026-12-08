@@ -1,0 +1,34 @@
+{
+  "schema_version": "1.0.0",
+  "version": "1.0.1",
+  "status": "team_reviewed",
+  "author": "platform-team",
+  "definition_id": "troponin_t",
+  "kind": "lab_or_chart",
+  "labels": {
+    "en": "Troponin T",
+    "zh": "肌钙蛋白T"
+  },
+  "synonyms": [
+    "troponin T",
+    "cardiac troponin T",
+    "cTnT",
+    "TnT",
+    "troponin",
+    "肌钙蛋白",
+    "心肌肌钙蛋白T"
+  ],
+  "meaning": "Cardiac troponin T in blood (ng/mL). MIMIC-IV records troponin T for most patients; troponin I is rare.",
+  "items": {
+    "table": "labevents",
+    "item_ids": [
+      51003
+    ],
+    "unit": "ng/mL",
+    "valid_range": {
+      "min": -1,
+      "max": 100
+    },
+    "aggregation": "maximum"
+  }
+}

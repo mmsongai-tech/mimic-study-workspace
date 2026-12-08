@@ -132,7 +132,7 @@ export default function App() {
               <div className="rounded-xl border bg-card p-5 shadow-sm">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <h2 className="text-lg font-semibold">{composedHeading ?? record.question}</h2>
-                  <StatusBadge status={record.status} stalled={stalled} noResult={noResult} />
+                  <StatusBadge status={record.status} stalled={stalled} noResult={noResult} openQuestions={record.open_questions} />
                 </div>
                 {composedHeading && composedHeading !== record.question && (
                   <p className="mt-1 text-xs text-muted-foreground">{t.asSubmitted}: {record.question}</p>

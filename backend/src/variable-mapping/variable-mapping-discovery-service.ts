@@ -141,7 +141,10 @@ const fromDictionary = (term: string, match: MimicTerminologyMatch, now: string)
   const medication = match.dictionary === "prescriptions_drug";
   const medicationLike = medication || /medication/iu.test(match.category ?? "");
   const icuTable = ["chartevents", "inputevents", "outputevents", "procedureevents"].includes(match.source_table ?? "") ? match.source_table! : "chartevents";
-  const icuColumns = icuTable === "inputevents" ? ["subject_id", "hadm_id", "stay_id", "itemid", "starttime", "endtime", "amount", "amountuom"] : icuTable === "outputevents" ? ["subject_id", "hadm_id", "stay_id", "itemid", "charttime", "value", "valueuom"] : ["stay_id", "itemid", "charttime", "valuenum", "valueuom"];
+  // The columns of the table the item is recorded in (procedureevents has a start time and a value, not charttime and valuenum, as
+  // the definition compiler reads it); the data contract lists them (backend/src/variable-mapping/tests/discovered-sources-contract.test.ts).
+  const icuColumns = icuTable === "inputevents" ? ["subject_id", "hadm_id", "stay_id", "itemid", "starttime", "endtime", "amount", "amountuom"] : icuTable === "outputevents" ? ["subject_id", "hadm_id", "stay_id", "itemid", "charttime", "value", "valueuom"]
+    : icuTable === "procedureevents" ? ["subject_id", "hadm_id", "stay_id", "itemid", "starttime", "value"] : ["stay_id", "itemid", "charttime", "valuenum", "valueuom"];
   // How the entry was found is not part of its identity: the same item found by text or by embedding search is one mapping.
   const { retrieved_by: _retrievedBy, ...entry } = match;
   const mappingId = `mimic-iv.discovered.${id([term, entry])}.v1`;

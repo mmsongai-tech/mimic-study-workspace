@@ -264,6 +264,41 @@
               }
             }
           }
+        },
+        "groups": {
+          "type": "array",
+          "minItems": 2,
+          "description": "Groups of a measured value the researcher stated (<3.5, 3.5–5.0, >5.0); the variable is compared in these groups.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "label"
+            ],
+            "properties": {
+              "label": {
+                "type": "string",
+                "minLength": 1
+              },
+              "lower": {
+                "type": "number"
+              },
+              "lower_inclusive": {
+                "type": "boolean"
+              },
+              "upper": {
+                "type": "number"
+              },
+              "upper_inclusive": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "groups_unit": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The unit written with the stated groups, if any."
         }
       }
     },
@@ -459,6 +494,103 @@
           "type": "number",
           "exclusiveMinimum": 0
         },
+        "subgroup": {
+          "$ref": "#/$defs/subgroup"
+        },
+        "reformulation": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "from_frame_id",
+            "original_study_type",
+            "original_sub_question",
+            "rules",
+            "label",
+            "note"
+          ],
+          "description": "Set on an aim the pipeline wrote automatically from an aim of a kind the release does not analyse (the nearest answerable question).",
+          "properties": {
+            "from_frame_id": {
+              "type": "string",
+              "pattern": "^f[0-9]+$"
+            },
+            "original_study_type": {
+              "enum": [
+                "descriptive",
+                "group_comparison",
+                "association",
+                "treatment_effect",
+                "time_to_event",
+                "longitudinal_change",
+                "dose_response",
+                "effect_modification",
+                "mediation",
+                "prediction"
+              ]
+            },
+            "original_sub_question": {
+              "type": "string",
+              "minLength": 1
+            },
+            "rules": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "enum": [
+                  "effect_modification.overall_effect",
+                  "effect_modification.within_each_level",
+                  "dose_response.use_vs_no_use",
+                  "mediation.total_effect"
+                ]
+              }
+            },
+            "label": {
+              "$ref": "#/$defs/localized_text"
+            },
+            "note": {
+              "$ref": "#/$defs/localized_text"
+            }
+          }
+        },
+        "reformulated_into": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "rewrites",
+            "left_out"
+          ],
+          "description": "Set on an aim of a kind the release does not analyse once it has been rewritten: the aims it became (existing: an aim the question already asks or one written for another part) and how many rewrites the per-question limit left out.",
+          "properties": {
+            "rewrites": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "frame_id",
+                  "label",
+                  "existing"
+                ],
+                "properties": {
+                  "frame_id": {
+                    "type": "string",
+                    "pattern": "^f[0-9]+$"
+                  },
+                  "label": {
+                    "$ref": "#/$defs/localized_text"
+                  },
+                  "existing": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            },
+            "left_out": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
         "assumptions": {
           "type": "array",
           "items": {
@@ -508,6 +640,96 @@
             "ready",
             "needs_clarification"
           ]
+        }
+      }
+    },
+    "localized_text": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "en",
+        "zh"
+      ],
+      "properties": {
+        "en": {
+          "type": "string",
+          "minLength": 1
+        },
+        "zh": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "subgroup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "variable",
+        "level",
+        "label"
+      ],
+      "description": "One level of a variable the aim is restricted to (a subgroup analysed on its own): a sex, or whether a recorded condition is present.",
+      "properties": {
+        "variable": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "text",
+            "label_en"
+          ],
+          "properties": {
+            "text": {
+              "type": "string",
+              "minLength": 1
+            },
+            "label_en": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "level": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind",
+                "value"
+              ],
+              "properties": {
+                "kind": {
+                  "const": "sex"
+                },
+                "value": {
+                  "enum": [
+                    "F",
+                    "M"
+                  ]
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind",
+                "present"
+              ],
+              "properties": {
+                "kind": {
+                  "const": "condition"
+                },
+                "present": {
+                  "type": "boolean"
+                }
+              }
+            }
+          ]
+        },
+        "label": {
+          "$ref": "#/$defs/localized_text"
         }
       }
     }

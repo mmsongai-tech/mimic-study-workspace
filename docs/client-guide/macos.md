@@ -26,6 +26,57 @@ node -v
 
 遇到任何问题，请联系：**Mingming Song（songm0428@gmail.com）**
 
+### 推荐：请 AI 编程助手陪您安装
+
+这一节可选，我们推荐这样做。**AI 编程助手**是在您电脑上读说明、替您运行命令的 AI 程序，例如 OpenAI 的 Codex（需要 ChatGPT 账号，可能要付费）或 Anthropic 的 Claude Code（需要 Anthropic 账号）。它们在中国大陆可能无法直接使用；国内的同类工具（例如 Trae、通义灵码）也是在线 AI，下面的规则同样适用。
+
+我们用 Codex 试过这样安装：只告诉它本平台的仓库链接（https://github.com/mmsongai-tech/mimic-study-workspace ）和 MIMIC 数据文件的位置，它就陪我们走完了整个安装：按本指南运行命令，出错时一起看错误信息。下面保护数据的做法和提示词是之后加上的，还没有和任何助手一起测试过；其他助手我们也没有测试过。
+
+**请先知道：**
+
+- **这类助手也是在线 AI：** 它会把读到的文字发送到提供它的公司的服务器上，而 PhysioNet 的数据使用协议不允许把 MIMIC 数据发给这类服务。所以“先读这三条”的第 2 条同样适用于它。**助手读到什么，由您负责。**
+- **批准命令管不住读文件：** 助手请您批准的，通常只是运行命令和修改文件；读它所在文件夹里的文件，一般不会先问您。Codex 默认还会直接运行它所在文件夹里的命令，也不先问您。所以真正保护数据的，是助手遵守本平台给它的规则（`source` 文件夹里的 AGENTS.md 和下面的提示词），以及您只在 `source` 文件夹里打开它。安装包给 Claude Code 和 Cursor 带了设置，禁止它们用自己的读文件功能读 `.local` 文件夹和 zip 文件；Codex 没有这样的设置。
+- **启动、提问和看结果由您自己做：** 请您自己在终端里启动工作台、在浏览器里提问和看结果，不需要助手；分析结果不要交给任何在线 AI 工具。助手运行的命令有时间限制，它启动的工作台可能几分钟后就被停掉。
+
+**怎么做：**
+
+1. 用在您自己电脑上运行、能使用终端的版本，不要用在网页上运行的云端版本。
+2. 先自己做完第 1–3 步，特别是“放好两个文件”：数据文件放进 `mimic` 文件夹，平台安装包解压好。不要让助手移动、复制或解压任何文件。
+3. 在安装包的 `source` 文件夹里打开助手，不要在个人文件夹或 `mimic` 文件夹里打开。这样它会自动读到给它的规则，数据文件也不在它的文件夹里。有窗口的助手：选择文件夹时选 `source`；在终端里使用的助手：先按“一条命令完成安装”第 1 点的方法进入 `source`，再启动它。
+4. 把下面整段提示词复制给助手（纯文本里，只复制上下两行三个反引号之间的内容，不要复制 text 这个词）。第一行是按本指南放好后数据文件的位置 `~/mimic/mimic-iv-3.1.zip`；如果您的文件放在别处，把它换成实际的完整路径。
+5. “一条命令完成安装”要运行 1–2 小时。提示词请助手在后台运行它；如果助手说做不到，请您自己把那条命令粘贴到终端里运行，结束后只把最后几行（`[ok]`、`[todo]` 和错误文字）给它看。
+6. 需要输入密码时，请您自己在终端里输入，不要把密码告诉助手。
+7. 助手请您批准一条命令时：如果命令里有数据文件的名字（通常是 `mimic-iv-3.1.zip`）、以 `-derived.zip` 结尾的文件或 `.local`，而它不是从本指南复制、把数据文件路径放在 `MIMIC_LOCAL_ARCHIVE=…` 里的命令，请拒绝。“更新和卸载”里复制旧结果的那条命令，请您自己运行。
+8. 安装完成后，先关闭助手，再按“每次使用”自己启动工作台、提问。
+
+```text
+MIMIC 数据文件 / MIMIC data file: ~/mimic/mimic-iv-3.1.zip
+
+请陪我在这台 Mac 上安装 MIMIC 研究工作台（MIMIC Study Workspace），并检查它能否启动。
+- 你打开的文件夹是本平台安装包里的 source 文件夹，内容与仓库 https://github.com/mmsongai-tech/mimic-study-workspace 相同；就在这里工作，不要另外下载或克隆仓库。先读这里的 AGENTS.md，再按 Mac 指南一步一步做（安装包里的 START_HERE.md，也就是这里的 docs/client-guide/macos.md）。
+- “一条命令完成安装”的命令要运行 1–2 小时，中间可能很久没有新文字：请在后台运行它，不设时间限制，结束后再读最后几行；做不到时，把命令给我，我自己在终端里运行。
+- 安装完成后，“每次使用”的启动命令你最多运行一次，看到“工作台已启动”这一行就停止它；以后由我自己启动。
+数据规则：
+- 你可以读这个文件夹里的代码和文档，运行指南里的命令和安装脚本在 [todo] 行里给出的修复命令，读它们打印的错误文字。
+- 绝不要打开、读取、列出内容、解压、复制、移动或上传：上面的数据文件、它旁边名字以 -derived.zip 结尾的文件、.local 文件夹、运行结果、报告和截图。
+- 数据文件的路径只填进指南命令里的 MIMIC_LOCAL_ARCHIVE=…，不要用在别的命令里。
+- 不要打开工作台网页（http://127.0.0.1:9000），不要在里面提问，也不要读它的结果；这些由我自己做。
+- 需要密码或管理员权限的命令（例如以 sudo 开头的命令）不要运行：把命令给我，我在自己的终端窗口里粘贴运行、自己输入密码。不要问我密码。
+- 出错时，只给我看错误的那几行；不要给我含有人数或统计数字的行。
+
+Help me install the MIMIC Study Workspace on this Mac and check that it starts.
+- The folder you were opened in is the source folder of the platform's package, with the same content as the repository https://github.com/mmsongai-tech/mimic-study-workspace ; work here and do not download or clone the repository again. First read AGENTS.md here, then follow the Mac guide step by step (START_HERE.md in the package, docs/client-guide/macos.md here).
+- The command of "Install with one command" runs for 1–2 hours, often with no new text for a long time: run it in the background without a time limit and read its last lines when it ends; if you cannot, give me the command and I will run it in my Terminal.
+- After the installation, run the command of "Every time you use it" at most once, and stop it as soon as the line "The workspace is running" appears; from then on I start it myself.
+Data rules:
+- You may read the code and documents in this folder, run the guide's commands and the fixes that the setup prints on its [todo] lines, and read the error text they print.
+- Never open, read, list the contents of, unzip, copy, move or upload: the data file above, the file next to it whose name ends in -derived.zip, the .local folder, run results, reports or screenshots.
+- Use the data file's path only in the MIMIC_LOCAL_ARCHIVE=… part of the guide's commands, never in any other command.
+- Do not open the workspace page (http://127.0.0.1:9000), submit questions to it or read its results; I do that myself.
+- Do not run a command that needs a password or administrator rights (for example one that starts with sudo): give it to me, and I paste it into my own terminal window and type the password there. Never ask me for a password.
+- When an error appears, show me only the error lines, leaving out lines with patient counts or statistics.
+```
+
 ### 1. 开始之前，检查这些（5 分钟）
 
 | 项目 | 要求 |
@@ -154,7 +205,7 @@ caffeinate -i env MIMIC_LOCAL_ARCHIVE="$HOME/mimic/mimic-iv-3.1.zip" bash script
 
 ### 8. 怎么提问
 
-本版本接受以下**六类**问题。提问页上有这六张卡片，点一下就会把格式填进输入框，把【】里的内容换成您的内容即可。
+本版本接受以下**七类**问题。提问页上有这七张卡片，点一下就会把格式填进输入框，把【】里的内容换成您的内容即可。
 
 | 类型 | 格式 |
 |---|---|
@@ -162,26 +213,27 @@ caffeinate -i env MIMIC_LOCAL_ARCHIVE="$HOME/mimic/mimic-iv-3.1.zip" bash script
 | 药物 A vs 药物 B | 在【人群】中，使用【药物 A】与使用【药物 B】相比，【结局】有何差异？ |
 | 指标与结局 | 在【人群】中，【化验值、生命体征或评分，如入ICU首24小时乳酸】与【结局】有何关联？ |
 | 指标的变化 | 在【人群】中，使用【药物】后【指标，如收缩压】在【时间段】内的变化，与不使用相比有何不同？ |
+| 性别或亚组差异 | 在【人群】中，使用【药物】与不使用相比，对【结局】的效果是否因【性别，或是否合并某病】而不同？ |
 | 预测 | 在【人群】中，能否用【预测因素，如年龄、乳酸、肌酐】建立一个模型预测【结局】？ |
 | 描述 | 描述【人群】的【特征，如年龄、性别、合并症】，（如需分组）按【分组，如性别】分组。 |
 
-**本版本暂不支持：** 剂量-反应、亚组或性别是否改变疗效（交互作用）、中介分析。问题中含有这些部分时，平台会说明哪一部分暂不支持，其余部分会照常分析。只有需要那一部分时，才需要按页面上的原因改写问题后重新提交。
+**性别或亚组差异：** 平台在每个性别（或有无某病）内分别估计疗效，并检验两者是否不同（交互作用 P 值）。
+
+**本版本暂不支持：** 剂量-反应、中介分析。问题中含有这些部分时，平台会说明哪一部分暂不支持，并自动改写为本版本能做的最接近的分析（如整体效应、用与不用的比较），在计划里注明改了什么、不能说明什么，由您确认后再运行；其余部分照常分析。
 
 **提问建议：**
 
 - 写清楚人群、药物或指标、结局，最好写上时间（如"入ICU首24小时"）。注意：用药等暴露默认只看最初 24 小时（可以在计划中改为 6–72 小时），写"住院期间"也按 24 小时处理。
 - 一次问一个问题。
-- 平台读不懂问题时，会请您从六类问题中选一类，再按格式填写。
+- 平台读不懂问题时，会请您从七类问题中选一类，再按格式填写。
 
 **提问之后：**
 
 1. 平台先制定**分析计划**。此时只查看数据的汇总情况（如某项化验有多少条记录），还没有挑选病人做分析。通常几分钟；启动后的第一个问题（模型要先加载）或较复杂的问题可能需要 10–15 分钟。
-2. **请认真看计划：** 人群、药物、结局是否是您想要的；被翻译或找不到的名词会被标出。
-3. 计划页上的时间窗、校正因素和分析方法是给您的选项，默认选的是较稳妥的设计。不确定时保留默认即可。
-4. 不需要的分析可以取消勾选，然后点"确认并运行"。确认后可以关闭这个网页，分析会继续；但不要关闭终端窗口，也不要让电脑休眠或关机。
-5. 分析从几分钟到数小时不等，取决于问题的复杂程度。进度会显示在页面上。
-
-**本次测试请不要勾选"跳过审核"，** 我们希望您看过计划再运行。
+2. **没有需要您决定的地方时，计划自动运行，** 不需要您确认。时间窗、校正因素和分析方法用较稳妥的默认设计；计划和报告里都写明用了什么。
+3. **平台拿不准时会停下来问您，** 列在计划页最上面的"需要您决定"里，例如："预后"指院内死亡、住院时间还是再入院；某个词只部分匹配到平台的变量（如"心衰再入院"只找到"再入院"）；某个药名不在药物目录里、由本地模型翻译。请逐一回答，回答后平台自动重新制定计划并运行，不需要再确认。平台不会替您猜。
+4. 想每次都先看计划再运行，提问时勾选"运行前先让我检查计划"；之后在计划页可以更换方法、取消不需要的分析，再点"确认并运行"。
+5. 运行开始后可以关闭这个网页，分析会继续；但不要关闭终端窗口，也不要让电脑休眠或关机。分析从几分钟到数小时不等，进度会显示在页面上。
 
 ### 9. 怎么看结果
 
@@ -244,13 +296,14 @@ caffeinate -i env MIMIC_LOCAL_ARCHIVE="$HOME/mimic/mimic-iv-3.1.zip" bash script
 - `mimic-iv-3.1-derived.zip`、`source/.local` 文件夹里的内容都来自 MIMIC，规则与原始数据相同。
 - **下载的报告和结果截图同样属于 MIMIC 结果：** 报告会下载到"下载"文件夹，截图会保存在桌面。请把它们移到 `mimic` 文件夹；不要用已开启云同步的 WPS（WPS 云文档）或 Word（OneDrive 自动保存）打开，先关闭云同步；测试结束后删除。
 - 不要把结果粘贴到 Ollama 程序自带的聊天窗口，也不要在那里登录 ollama.com 使用在线模型。
+- 请 AI 编程助手帮忙时，只让它读本平台的代码、文档和终端里的错误文字，规则见开头的“推荐：请 AI 编程助手陪您安装”。
 - 测试结束后，可以删除 `source/.local/question-workspace/runs` 里的运行结果（`.local` 是隐藏文件夹：在访达里按 `Command + Shift + .` 显示）；更简单的做法是按第 13 步删除整个 `mimic-platform-…` 文件夹。
 
 ### 13. 更新和卸载
 
 - **更新：**
   1. 下载新版本的安装包，解压到 `mimic` 文件夹。
-  2. 如需保留旧结果，在终端运行 `cp -R ~/mimic/旧版本文件夹/source/.local ~/mimic/新版本文件夹/source/`（把两个文件夹名换成实际名字；`.local` 是隐藏文件夹，访达里看不到）。
+  2. 如需保留旧结果，请您自己在终端运行 `cp -R ~/mimic/旧版本文件夹/source/.local ~/mimic/新版本文件夹/source/`（把两个文件夹名换成实际名字；`.local` 是隐藏文件夹，访达里看不到）。这条命令不要交给 AI 编程助手运行。
   3. 再运行一次第 6 步的命令。
 - **卸载：**
   1. 删除 `mimic-platform` 开头的文件夹。
@@ -308,6 +361,57 @@ Copy only the command line in between; never copy the backticks or the word bash
 3. **Research prototype:** results are observational associations. They have not been reviewed by clinicians or validated externally, and must not be used for clinical decisions.
 
 Contact for any problem: **Mingming Song (songm0428@gmail.com)**
+
+### Recommended: let an AI coding assistant guide the installation
+
+This section is optional, and we recommend it. An **AI coding assistant** is an AI program on your computer that reads instructions and runs commands for you, for example OpenAI's Codex (needs a ChatGPT account, may cost money) or Anthropic's Claude Code (needs an Anthropic account). They may not be directly available in mainland China; similar domestic tools (such as Trae or Tongyi Lingma) are online AI too, and the same rules apply.
+
+We tried installing this way with Codex: given only the platform's repository link (https://github.com/mmsongai-tech/mimic-study-workspace) and the location of the MIMIC data file, it guided us through the whole installation, running this guide's commands and reading error messages with us. The data safeguards and the prompt below were added afterwards and have not yet been tested with any assistant; nor have other assistants.
+
+**Know this first:**
+
+- **These assistants are online AI too:** they send what they read to their company's servers, and the PhysioNet credentialed data use agreement does not allow MIMIC data to be sent to such services. Rule 2 of "Read these three rules first" applies to them as well. **You are responsible for what the assistant reads.**
+- **Approving commands does not cover reading files:** what an assistant asks you to approve is usually running commands and changing files; it usually reads files in its folder without asking. Codex by default also runs commands in its folder without asking. What protects the data is the assistant following the platform's rules for it (AGENTS.md in the `source` folder and the prompt below), and you opening it only in the `source` folder. The package carries settings for Claude Code and Cursor that stop their own file-reading tools from reading the `.local` folder and zip files; Codex has no such setting.
+- **You start, ask and read results yourself:** start the workspace in your own Terminal, ask questions and read results in your own browser, without the assistant; never give analysis results to an online AI tool. Commands an assistant runs have a time limit, so a workspace it starts may be stopped within minutes.
+
+**How:**
+
+1. Use a version that runs on your own computer and can use the Terminal, not a cloud version that runs on a web page.
+2. Do steps 1–3 yourself first, above all "Put the two files in place": the data file in the `mimic` folder and the platform package unzipped. Do not let the assistant move, copy or unzip any file.
+3. Open the assistant in the package's `source` folder, never in your home folder or the `mimic` folder. Then it reads its rules by itself, and the data file is outside its folder. An assistant with a window: choose `source` when it asks for a folder; an assistant used in the Terminal: go into `source` as in item 1 of "Install with one command", then start it.
+4. Copy the whole prompt below into the assistant (in plain text, copy only what is between the two lines of three backticks, not the word text). Its first line is where this guide puts the data file, `~/mimic/mimic-iv-3.1.zip`; if yours is elsewhere, replace it with the full path.
+5. "Install with one command" runs for 1–2 hours. The prompt asks the assistant to run it in the background; if it says it cannot, paste that command into the Terminal yourself and, when it ends, show the assistant only the last lines (`[ok]`, `[todo]` and error text).
+6. When a password is needed, type it in the Terminal yourself; never tell it to the assistant.
+7. When the assistant asks you to approve a command: if the command names the data file (usually `mimic-iv-3.1.zip`), a file ending in `-derived.zip` or `.local`, and it is not a command copied from this guide with the data file's path in its `MIMIC_LOCAL_ARCHIVE=…` part, decline it. Run the command of "Updating and uninstalling" that copies earlier results yourself.
+8. When the installation is done, close the assistant, then start the workspace and ask questions yourself as in "Every time you use it".
+
+```text
+MIMIC 数据文件 / MIMIC data file: ~/mimic/mimic-iv-3.1.zip
+
+请陪我在这台 Mac 上安装 MIMIC 研究工作台（MIMIC Study Workspace），并检查它能否启动。
+- 你打开的文件夹是本平台安装包里的 source 文件夹，内容与仓库 https://github.com/mmsongai-tech/mimic-study-workspace 相同；就在这里工作，不要另外下载或克隆仓库。先读这里的 AGENTS.md，再按 Mac 指南一步一步做（安装包里的 START_HERE.md，也就是这里的 docs/client-guide/macos.md）。
+- “一条命令完成安装”的命令要运行 1–2 小时，中间可能很久没有新文字：请在后台运行它，不设时间限制，结束后再读最后几行；做不到时，把命令给我，我自己在终端里运行。
+- 安装完成后，“每次使用”的启动命令你最多运行一次，看到“工作台已启动”这一行就停止它；以后由我自己启动。
+数据规则：
+- 你可以读这个文件夹里的代码和文档，运行指南里的命令和安装脚本在 [todo] 行里给出的修复命令，读它们打印的错误文字。
+- 绝不要打开、读取、列出内容、解压、复制、移动或上传：上面的数据文件、它旁边名字以 -derived.zip 结尾的文件、.local 文件夹、运行结果、报告和截图。
+- 数据文件的路径只填进指南命令里的 MIMIC_LOCAL_ARCHIVE=…，不要用在别的命令里。
+- 不要打开工作台网页（http://127.0.0.1:9000），不要在里面提问，也不要读它的结果；这些由我自己做。
+- 需要密码或管理员权限的命令（例如以 sudo 开头的命令）不要运行：把命令给我，我在自己的终端窗口里粘贴运行、自己输入密码。不要问我密码。
+- 出错时，只给我看错误的那几行；不要给我含有人数或统计数字的行。
+
+Help me install the MIMIC Study Workspace on this Mac and check that it starts.
+- The folder you were opened in is the source folder of the platform's package, with the same content as the repository https://github.com/mmsongai-tech/mimic-study-workspace ; work here and do not download or clone the repository again. First read AGENTS.md here, then follow the Mac guide step by step (START_HERE.md in the package, docs/client-guide/macos.md here).
+- The command of "Install with one command" runs for 1–2 hours, often with no new text for a long time: run it in the background without a time limit and read its last lines when it ends; if you cannot, give me the command and I will run it in my Terminal.
+- After the installation, run the command of "Every time you use it" at most once, and stop it as soon as the line "The workspace is running" appears; from then on I start it myself.
+Data rules:
+- You may read the code and documents in this folder, run the guide's commands and the fixes that the setup prints on its [todo] lines, and read the error text they print.
+- Never open, read, list the contents of, unzip, copy, move or upload: the data file above, the file next to it whose name ends in -derived.zip, the .local folder, run results, reports or screenshots.
+- Use the data file's path only in the MIMIC_LOCAL_ARCHIVE=… part of the guide's commands, never in any other command.
+- Do not open the workspace page (http://127.0.0.1:9000), submit questions to it or read its results; I do that myself.
+- Do not run a command that needs a password or administrator rights (for example one that starts with sudo): give it to me, and I paste it into my own terminal window and type the password there. Never ask me for a password.
+- When an error appears, show me only the error lines, leaving out lines with patient counts or statistics.
+```
 
 ### 1. Before you start (5 minutes)
 
@@ -434,7 +538,7 @@ caffeinate -i env MIMIC_LOCAL_ARCHIVE="$HOME/mimic/mimic-iv-3.1.zip" bash script
 
 ### 8. How to ask
 
-This version accepts **six kinds** of questions. The question page shows them as cards; click one to put its format into the box, then replace the 【】 blanks.
+This version accepts **seven kinds** of questions. The question page shows them as cards; click one to put its format into the box, then replace the 【】 blanks.
 
 | Kind | Format |
 |---|---|
@@ -442,32 +546,32 @@ This version accepts **six kinds** of questions. The question page shows them as
 | Drug A vs drug B | In 【population】, how does 【outcome】 differ with 【drug A】 versus 【drug B】? |
 | Measure and outcome | In 【population】, how is 【lab value, vital sign or score, e.g. lactate in the first 24 hours in the ICU】 associated with 【outcome】? |
 | Change in a measure | In 【population】, how does the change in 【measure, e.g. systolic blood pressure】 over 【time period】 after 【drug】 differ from patients without it? |
+| Difference by sex or subgroup | In 【population】, does the effect of 【drug】 vs no use on 【outcome】 differ by 【sex, or whether a condition is present】? |
 | Prediction | In 【population】, can 【predictors, e.g. age, lactate, creatinine】 predict 【outcome】? |
 | Description | Describe 【characteristics, e.g. age, sex, comorbidities】 of 【population】, optionally by 【grouping, e.g. sex】. |
 
 **Not in this version:**
 
 - dose-response;
-- whether a subgroup or sex changes the effect (interaction);
 - mediation.
 
-When a question includes one of these, the platform says which part it cannot do, and the rest is analysed as usual. Rewrite and resubmit the question, following the reason on the page, only if you need that part.
+A difference by sex or by a condition is analysed: the effect is estimated in each group and the platform tests whether they differ (P for interaction).
+
+When a question includes one of these, the platform says which part it cannot do and rewrites it automatically into the nearest analyses this version can do (such as the overall effect or use vs no use); the plan says what was changed and what it cannot show, and you confirm it before it runs. The rest is analysed as usual.
 
 **Tips:**
 
 - State the population, the drug or measurement, the outcome, and ideally the time window (for example "in the first 24 hours in the ICU"). Note: drugs and other exposures default to the first 24 hours (adjustable to 6–72 hours in the plan), and "during the hospital stay" is also read as 24 hours.
 - Ask one question at a time.
-- If the platform cannot read a question, it asks you to pick one of the six kinds and fill in its format.
+- If the platform cannot read a question, it asks you to pick one of the seven kinds and fill in its format.
 
 **After you ask:**
 
 1. The platform drafts an **analysis plan**. At this point it only looks at summaries of the data (such as how many records a lab test has); it has not selected patients for analysis yet. Usually a few minutes; the first question after starting (the model has to load) or a complex one can take 10–15 minutes.
-2. **Read the plan:** check that the population, drugs and outcome are what you meant. Translated or unmatched terms are marked.
-3. The time windows, adjustment and method are choices for you. The defaults are the safer design; keep them if unsure.
-4. Untick analyses you do not need, then press "Confirm and run". After confirming you can close this page and the analysis continues; but keep the terminal window open and do not let the computer sleep or shut down.
-5. An analysis takes from a few minutes to several hours, depending on the question. Progress is shown on the page.
-
-**For this test, please do not tick "Skip review".**
+2. **When nothing needs your decision, the plan runs by itself,** without a confirmation. Time windows, adjustment and method use the safer default design; the plan and the report state what was used.
+3. **Where the platform is not sure, it stops and asks you,** at the top of the plan page under "Your decision is needed": for example whether "prognosis" means in-hospital death, length of stay or readmission; a word only partly matched to a platform variable ("heart-failure readmission" found only as "readmission"); a drug name that is not in the drug catalog and was translated by the local model. Answer each one; the plan is then made again and runs by itself, without another confirmation. The platform does not guess for you.
+4. To check every plan before it runs, tick "Let me check the plan before it runs" when you ask; on the plan page you can then change methods or untick analyses, and press "Confirm and run".
+5. Once it runs you can close this page and the analysis continues; but keep the terminal window open and do not let the computer sleep or shut down. An analysis takes from a few minutes to several hours; progress is shown on the page.
 
 ### 9. Reading the results
 
@@ -530,13 +634,14 @@ Send it privately, by email, to: **Mingming Song (songm0428@gmail.com)**. Do not
 - `mimic-iv-3.1-derived.zip` and `source/.local` hold MIMIC-derived content, under the same rules as the data.
 - **Downloaded reports and screenshots of results are MIMIC results too:** reports download to Downloads and screenshots are saved on the Desktop. Move them into the `mimic` folder; do not open them in WPS (WPS cloud documents) or Word (OneDrive autosave) while cloud sync is on, turn the sync off first; delete them after the test.
 - Never paste results into the Ollama app's own chat window, and do not sign in to ollama.com there to use online models.
+- If an AI coding assistant helps you, let it read only the platform's code, documents and the error text in the Terminal; the rules are in "Recommended: let an AI coding assistant guide the installation" near the top.
 - After the test, you may delete `source/.local/question-workspace/runs` (`.local` is a hidden folder: press `Command + Shift + .` in Finder to show it); simpler, delete the whole `mimic-platform-…` folder as in step 13.
 
 ### 13. Updating and uninstalling
 
 - **Update:**
   1. Unzip the new package into `mimic`.
-  2. To keep earlier results, run `cp -R ~/mimic/<old folder>/source/.local ~/mimic/<new folder>/source/` (`.local` is hidden in Finder).
+  2. To keep earlier results, run `cp -R ~/mimic/<old folder>/source/.local ~/mimic/<new folder>/source/` yourself in the Terminal (`.local` is hidden in Finder). Do not leave this command to an AI coding assistant.
   3. Run step 6 again.
 - **Uninstall:**
   1. Delete the `mimic-platform` folder.

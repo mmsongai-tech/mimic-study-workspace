@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0.0",
+  "version": "1.0.1",
+  "status": "team_reviewed",
+  "author": "platform-team",
+  "definition_id": "d_dimer",
+  "kind": "lab_or_chart",
+  "labels": {
+    "en": "D-dimer",
+    "zh": "D-二聚体"
+  },
+  "synonyms": [
+    "D-dimer",
+    "D dimer",
+    "DD",
+    "D二聚体"
+  ],
+  "meaning": "D-dimer in blood (ng/mL).",
+  "items": {
+    "table": "labevents",
+    "item_ids": [
+      50915,
+      51196
+    ],
+    "unit": "ng/mL",
+    "valid_range": {
+      "min": 0,
+      "max": 100000
+    },
+    "aggregation": "first"
+  }
+}

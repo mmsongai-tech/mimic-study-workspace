@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import type {
   GeneratedAnalysisPlan,
   GeneratedAnalysisResult,
@@ -89,7 +90,7 @@ const run = async (input: {
   const started = Date.now();
   const supervisor = new URL("../runtimes/resource_supervisor.py", import.meta.url);
   const arguments_ = [
-    supervisor.pathname,
+    fileURLToPath(supervisor),
     String(input.policy.cpu_time_seconds),
     String(input.policy.memory_limit_mb),
     String(input.policy.max_output_bytes),

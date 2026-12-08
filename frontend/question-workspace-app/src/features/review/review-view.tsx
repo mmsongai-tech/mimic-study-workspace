@@ -3,7 +3,7 @@ import { AlertTriangle } from "lucide-react";
 import { useLang } from "@/hooks/use-lang";
 import { useConfirmPlan, useStartRun } from "@/hooks/use-runs";
 import { api } from "@/lib/api";
-import { aimsOf, modelDidNotRespond, planSentence, levelLabel, studyTypeLabel, warningsOf, type Aim } from "@/lib/domain";
+import { aimSections, aimsOf, modelDidNotRespond, planSentence, levelLabel, rewrittenSources, studyTypeLabel, warningsOf, type Aim } from "@/lib/domain";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -15,10 +15,11 @@ import { BlockerList } from "@/components/detail/blocker-list";
 import { AssumptionsList } from "@/components/detail/assumptions-list";
 import { DetailsToggle } from "@/components/detail/details-toggle";
 import { DesignOptionsBlock } from "@/components/detail/design-options-block";
+import { RewriteNote } from "@/components/detail/rewrite-note";
 import { offersQuestionKinds, QuestionKinds } from "@/features/ask/question-kinds";
 import { useInviteGate } from "@/features/access/access-gate";
 import { keepOpenHints } from "@/lib/i18n";
-import type { DraftPlan, PlanOptionChoice, QuestionPlanDraft, TimeChoice } from "@/lib/api-types";
+import type { DraftPlan, LocalizedText, PlanOptionChoice, QuestionPlanDraft, StudyFrame, TimeChoice } from "@/lib/api-types";
 
 interface FormState {
   excluded: Set<string>;
@@ -68,6 +69,14 @@ function buildConfirmPayload(draft: QuestionPlanDraft, form: FormState) {
   return { methods, excluded: [...form.excluded], options };
 }
 
+/** A drug name only the local model translated (backend question-plan MODEL_TRANSLATION): the researcher confirms it before the plan runs. */
+const MODEL_TRANSLATION = /^“(.+?)” is not in the drug catalog; the model translated it as “(.+?)”/u;
+function translationsOf(draft: QuestionPlanDraft): Array<{ text: string; label: string }> {
+  const seen = new Set<string>();
+  return draft.frame_set.frames.flatMap((frame) => frame.assumptions ?? []).map((line) => MODEL_TRANSLATION.exec(line)).filter((match): match is RegExpExecArray => Boolean(match))
+    .filter((match) => !seen.has(match[1]!) && Boolean(seen.add(match[1]!))).map((match) => ({ text: match[1]!, label: match[2]! }));
+}
+
 /** `onRewrite`: puts a question format into the question box, offered when nothing in the question could be planned. */
 export function ReviewView({ runId, draft, onStarted, onRewrite }: { runId: string; draft: QuestionPlanDraft; onStarted?: (id: string) => void; onRewrite?: (format: string) => void }) {
   const { t, lang } = useLang();
@@ -77,8 +86,20 @@ export function ReviewView({ runId, draft, onStarted, onRewrite }: { runId: stri
   const confirmPlan = useConfirmPlan(runId);
 
   const aims = aimsOf(draft.plans, draft.frame_set.frames, (item) => item.plan);
+  // A part of the question rewritten automatically is shown above the aims it became, not among the parts that could not be analysed.
+  const sections = aimSections(aims, draft.frame_set.frames);
+  const shownAbove = rewrittenSources(aims);
+  const unanswered = (draft.unanswered_frames ?? []).filter(({ frame }) => !shownAbove.has(frame.frame_id) && !(draft.clarifications ?? []).some((c) => !c.chosen && c.frame_id === frame.frame_id));
   const runnable = runnableCount(draft, form.excluded);
   const modelDown = modelDidNotRespond(draft.unanswered_frames);
+  // What the platform could not settle by itself is asked first; an answer starts the question again and it then runs by itself.
+  const readings = (draft.clarifications ?? []).filter((c) => !c.chosen);
+  const mappingQuestions = (draft.mapping_clarifications ?? []).filter((record) => !record.chosen);
+  const translations = translationsOf(draft);
+  const unused = draft.unused_in_plan;
+  const unusedItems = unused ? [...unused.numbers.map(String), ...unused.concepts] : [];
+  const openCount = readings.length + mappingQuestions.length + translations.length + (unusedItems.length ? 1 : 0);
+  const answered = (question: string, accept?: string[]) => startRun.mutate({ question, auto_confirm: true, ...(accept ? { accept } : {}) }, { onSuccess: (run) => onStarted?.(run.id) });
 
   const toggleExcluded = (planId: string, include: boolean) => {
     setForm((prev) => {
@@ -107,54 +128,104 @@ export function ReviewView({ runId, draft, onStarted, onRewrite }: { runId: stri
         </CardContent>
       </Card>
 
-      {aims.map((aim, index) => (
-        <ReviewAim
-          key={aim.frame_id}
-          aim={aim}
-          index={index}
-          form={form}
-          onToggleExcluded={toggleExcluded}
-          onSetMethod={setMethod}
-          onSetLandmark={setLandmark}
-          onSetSeverity={setSeverity}
-          onSetTime={setTime}
-        />
+      {openCount > 0 && (
+        <Card className="border-primary/50">
+          <CardHeader>
+            <CardTitle>{t.questionsTitle(openCount)}</CardTitle>
+            <p className="text-sm text-muted-foreground">{t.questionsHint}</p>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {readings.map((c) => (
+              <div key={`reading-${c.frame_id}`} className="rounded-md border bg-muted/40 p-3">
+                <p className="text-sm font-medium">{t.readingTitle(c.text)}</p>
+                <p className="text-xs text-muted-foreground">{c.sub_question}</p>
+                <div className="mt-2 flex flex-col gap-2">
+                  {c.options.map((option) => (
+                    <div key={option.option_id} className="flex items-center justify-between gap-3 rounded-md border bg-card px-3 py-2">
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium">{option.label[lang]}</p>
+                        <p className="truncate text-xs text-muted-foreground">{option.sub_question}</p>
+                      </div>
+                      <Button size="sm" disabled={startRun.isPending} onClick={() => answered(option.question)}>{t.readingUse}</Button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+            {mappingQuestions.map((record) => (
+              <div key={`mapping-${record.frame_id}-${record.role}-${record.term}`} className="rounded-md border bg-muted/40 p-3">
+                <p className="text-sm font-medium">{t.mappingTitle(record.written ?? record.term)}</p>
+                {record.candidate && <p className="text-xs text-muted-foreground">{record.candidate}</p>}
+                <div className="mt-2 flex flex-col gap-2">
+                  {record.options.filter((option) => option.option_id !== "stop").map((option) => (
+                    <div key={option.option_id} className="flex items-center justify-between gap-3 rounded-md border bg-card px-3 py-2">
+                      <p className="text-sm">{option.label[lang]}</p>
+                      <Button size="sm" disabled={startRun.isPending} onClick={async () => {
+                        if (option.option_id === "define" && option.proposal) await api.saveVariable(option.proposal.definition);
+                        answered(draft.question, option.option_id === "broader" ? [`${record.role}|${record.term.toLowerCase()}`] : undefined);
+                      }}>{option.option_id === "define" ? t.mappingDefine : t.mappingBroader}</Button>
+                    </div>
+                  ))}
+                  <div className="flex items-center justify-between gap-3 rounded-md border bg-card px-3 py-2">
+                    <p className="text-sm">{record.options.find((option) => option.option_id === "stop")?.label[lang] ?? t.mappingStop}</p>
+                    <Button size="sm" variant={form.excluded.has(record.plan_id) ? "secondary" : "outline"} onClick={() => toggleExcluded(record.plan_id, form.excluded.has(record.plan_id))}>{t.mappingLeaveOut}</Button>
+                  </div>
+                </div>
+              </div>
+            ))}
+            {translations.map(({ text, label }) => (
+              <div key={`translation-${text}`} className="rounded-md border bg-muted/40 p-3">
+                <p className="text-sm font-medium">{t.translationTitle(text, label)}</p>
+                <p className="text-xs text-muted-foreground">{t.translationHint}</p>
+              </div>
+            ))}
+            {unusedItems.length > 0 && (
+              <div key="unused" className="rounded-md border bg-muted/40 p-3">
+                <p className="text-sm font-medium">{t.unusedTitle(unusedItems.join(lang === "zh" ? "、" : ", "))}</p>
+                <p className="text-xs text-muted-foreground">{t.unusedHint}</p>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {sections.map((section) => (
+        <React.Fragment key={section.source?.frame_id ?? "asked"}>
+          {section.source && (
+            <RewriteHeader source={section.source} reasons={draft.unanswered_frames.find(({ frame }) => frame.frame_id === section.source!.frame_id)?.reasons ?? []} />
+          )}
+          {section.aims.map(({ aim, index }) => (
+            <ReviewAim
+              key={aim.frame_id}
+              aim={aim}
+              index={index}
+              form={form}
+              onToggleExcluded={toggleExcluded}
+              onSetMethod={setMethod}
+              onSetLandmark={setLandmark}
+              onSetSeverity={setSeverity}
+              onSetTime={setTime}
+            />
+          ))}
+        </React.Fragment>
       ))}
 
-      {!!draft.unanswered_frames?.length && (
+      {!!unanswered.length && (
         <Card>
           <CardHeader>
             <CardTitle>{modelDown ? t.modelDown : t.cannotAnalyse}</CardTitle>
             <p className="text-sm text-muted-foreground">{modelDown ? t.modelDownHint : t.cannotAnalyseHint}</p>
           </CardHeader>
           <CardContent className="space-y-3">
-            {draft.unanswered_frames.map(({ frame, reasons }, index) => (
+            {unanswered.map(({ frame, reasons }, index) => (
               <div key={index}>
                 <p className="text-sm font-medium">{frame.sub_question}</p>
+                {frame.reformulation && <p className="text-xs text-muted-foreground">{t.rewrite.fromLine(frame.reformulation.original_sub_question)}</p>}
                 <ul className="list-disc space-y-0.5 pl-5 text-sm text-muted-foreground">
                   {reasons.map((r, i) => (
                     <li key={i}>{r[lang]}</li>
                   ))}
                 </ul>
-                {(draft.clarifications ?? []).filter((c) => c.sub_question === frame.sub_question).map((c) => (
-                  <div key={c.frame_id} className="mt-3 rounded-md border bg-muted/40 p-3">
-                    <p className="text-sm font-medium">{t.readingTitle(c.text)}</p>
-                    <p className="text-xs text-muted-foreground">{t.readingHint}</p>
-                    <div className="mt-2 flex flex-col gap-2">
-                      {c.options.map((option) => (
-                        <div key={option.option_id} className="flex items-center justify-between gap-3 rounded-md border bg-card px-3 py-2">
-                          <div className="min-w-0">
-                            <p className="text-sm font-medium">{option.label[lang]}</p>
-                            <p className="truncate text-xs text-muted-foreground">{option.sub_question}</p>
-                          </div>
-                          <Button size="sm" disabled={startRun.isPending} onClick={() => startRun.mutate({ question: option.question }, { onSuccess: (run) => onStarted?.(run.id) })}>
-                            {t.readingUse}
-                          </Button>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                ))}
               </div>
             ))}
           </CardContent>
@@ -170,27 +241,36 @@ export function ReviewView({ runId, draft, onStarted, onRewrite }: { runId: stri
         </Card>
       )}
 
-      {(draft.mapping_clarifications ?? []).filter((record) => !record.chosen).map((record) => (
-        <Card key={`${record.frame_id}-${record.role}-${record.term}`}>
-          <CardHeader>
-            <CardTitle>{t.mappingTitle(record.term)}</CardTitle>
-            <p className="text-sm text-muted-foreground">{record.candidate ? `${record.candidate} · ` : ""}{t.mappingHint}</p>
-          </CardHeader>
-          <CardContent className="space-y-2">
-            {record.options.map((option) => (
-              <div key={option.option_id} className="flex items-center justify-between gap-3 rounded-md border bg-card px-3 py-2">
-                <p className="text-sm">{option.label[lang]}</p>
-                {option.option_id !== "stop" && (
-                  <Button size="sm" disabled={startRun.isPending} onClick={async () => {
-                    if (option.option_id === "define" && option.proposal) await api.saveVariable(option.proposal.definition);
-                    startRun.mutate({ question: draft.question, ...(option.option_id === "broader" ? { accept: [`${record.role}|${record.term.toLowerCase()}`] } : {}) }, { onSuccess: (run) => onStarted?.(run.id) });
-                  }}>{option.option_id === "define" ? t.mappingDefine : t.mappingBroader}</Button>
-                )}
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-      ))}
+      {/* A variable read as the broader concept by default is already in the plan (and stated there); its card keeps the other ways on. */}
+      {(draft.mapping_clarifications ?? []).filter((record) => record.chosen?.by === "default").map((record) => {
+        const byDefault = record.chosen?.by === "default";
+        const leftOut = form.excluded.has(record.plan_id);
+        return (
+          <Card key={`${record.frame_id}-${record.role}-${record.term}`}>
+            <CardHeader>
+              <CardTitle>{byDefault ? t.mappingDefaultTitle(record.written ?? record.term) : t.mappingTitle(record.written ?? record.term)}</CardTitle>
+              <p className="text-sm text-muted-foreground">{record.candidate ? `${record.candidate} · ` : ""}{byDefault ? t.mappingDefaultHint : t.mappingHint}</p>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              {record.options.map((option) => (
+                <div key={option.option_id} className="flex items-center justify-between gap-3 rounded-md border bg-card px-3 py-2">
+                  <p className="text-sm">{option.label[lang]}</p>
+                  {byDefault && option.option_id === record.chosen?.option_id ? (
+                    <Badge variant="accent">{t.mappingCurrent}</Badge>
+                  ) : byDefault && option.option_id === "stop" ? (
+                    <Button size="sm" variant={leftOut ? "secondary" : "outline"} onClick={() => toggleExcluded(record.plan_id, leftOut)}>{t.mappingLeaveOut}</Button>
+                  ) : option.option_id !== "stop" && (
+                    <Button size="sm" disabled={startRun.isPending} onClick={async () => {
+                      if (option.option_id === "define" && option.proposal) await api.saveVariable(option.proposal.definition);
+                      startRun.mutate({ question: draft.question, ...(option.option_id === "broader" ? { accept: [`${record.role}|${record.term.toLowerCase()}`] } : {}) }, { onSuccess: (run) => onStarted?.(run.id) });
+                    }}>{option.option_id === "define" ? t.mappingDefine : t.mappingBroader}</Button>
+                  )}
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        );
+      })}
 
       <div className="sticky bottom-4 flex items-center justify-between gap-3 rounded-lg border bg-card px-4 py-3 shadow-lg">
         <div className="text-sm">
@@ -202,6 +282,23 @@ export function ReviewView({ runId, draft, onStarted, onRewrite }: { runId: stri
         </Button>
       </div>
     </div>
+  );
+}
+
+/** A part of the question of a kind this version does not analyse, shown above the analyses it was rewritten into. */
+function RewriteHeader({ source, reasons }: { source: StudyFrame; reasons: LocalizedText[] }) {
+  const { t, lang } = useLang();
+  return (
+    <Card className="border-warning/40">
+      <CardContent className="space-y-1.5 pt-6">
+        <h3 className="text-sm font-semibold">{t.rewrite.title}</h3>
+        <p className="text-sm"><span className="text-muted-foreground">{t.rewrite.from}{lang === "zh" ? "：" : ": "}</span>{source.sub_question}</p>
+        {reasons.map((reason, i) => (
+          <p key={i} className="text-sm text-muted-foreground">{reason[lang]}</p>
+        ))}
+        <p className="text-sm font-medium">{t.rewrite.below}</p>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -235,8 +332,10 @@ function ReviewAim({ aim, index, form, onToggleExcluded, onSetMethod, onSetLandm
         <div className="flex items-center gap-2">
           <Badge variant="accent">{t.aim} {index + 1}</Badge>
           <span className="text-sm text-muted-foreground">{studyTypeLabel(lang, frame?.study_type)}</span>
+          {frame?.reformulation && <Badge variant="warning">{t.rewrite.badge}</Badge>}
         </div>
         <p className="text-sm font-medium">{sentence}</p>
+        {frame?.reformulation && <RewriteNote reformulation={frame.reformulation} />}
 
         {multi && (
           <div className="space-y-1.5">

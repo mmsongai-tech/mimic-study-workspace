@@ -51,9 +51,9 @@ def build(archive, cache, pack_path):
     out = []
 
     alive = adm[~died]
-    out.append(events(alive, ITEMS["discharged_alive"][0], "dischtime"))
+    out.append(events(alive, ITEMS["discharged_alive"][0], "dischtime", discharge="dischtime"))
     los = adm.assign(los=(adm["dischtime"] - adm["admittime"]).dt.total_seconds() / 86400)
-    out.append(events(los[los["los"] >= 0], ITEMS["hospital_los_days"][0], "dischtime", "los"))
+    out.append(events(los[los["los"] >= 0], ITEMS["hospital_los_days"][0], "dischtime", "los", discharge="dischtime"))
 
     adm["next_admit"] = adm.groupby("subject_id")["admittime"].shift(-1)
     adm["next_hadm"] = adm.groupby("subject_id")["hadm_id"].shift(-1)
@@ -61,7 +61,7 @@ def build(archive, cache, pack_path):
     follow["days"] = (follow["next_admit"] - follow["dischtime"]).dt.total_seconds() / 86400
     follow = follow[(follow["days"] >= 0) & (follow["days"] <= MAX_DAYS)]
     for index, days in enumerate(HORIZONS):
-        out.append(events(follow[follow["days"] <= days], ITEMS[f"readmission_{days}d"][0], "dischtime", "days"))
+        out.append(events(follow[follow["days"] <= days], ITEMS[f"readmission_{days}d"][0], "dischtime", "days", discharge="dischtime"))
 
     diagnoses = read_table(archive, "diagnoses_icd", usecols=["hadm_id", "icd_code", "icd_version"], dtype={"icd_code": str})
     diagnoses["icd_code"] = diagnoses["icd_code"].str.strip()
@@ -80,7 +80,7 @@ def build(archive, cache, pack_path):
         first = index_rows.sort_values("carry_time").groupby("hadm_id", as_index=False).first()
         first["days"] = (first["carry_time"] - first["dischtime"]).dt.total_seconds() / 86400
         first = first[first["days"] <= MAX_DAYS].merge(adm[["hadm_id", "subject_id"]].rename(columns={"subject_id": "s2"}), on="hadm_id")
-        for index, days in enumerate(HORIZONS): out.append(events(first[first["days"] <= days], READMIT_BASE + 10 * position + index, "dischtime", "days"))
+        for index, days in enumerate(HORIZONS): out.append(events(first[first["days"] <= days], READMIT_BASE + 10 * position + index, "dischtime", "days", discharge="dischtime"))
         # history: any earlier admission carrying it
         earlier = later[later["carries"]][["subject_id", "dischtime"]].rename(columns={"dischtime": "prior_disch"})
         hist = adm[["subject_id", "hadm_id", "admittime"]].merge(earlier, on="subject_id", how="inner")

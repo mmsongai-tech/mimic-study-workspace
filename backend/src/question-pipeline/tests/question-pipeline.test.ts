@@ -290,6 +290,56 @@ test("groups a continuous effect modifier such as age before the interaction ana
   assert.equal(grouped.cohort.rows[0]!.exposure, true, "the exposure is untouched");
 });
 
+test("a variable grouped by the researcher is compared in the stated groups, with converted bounds", async () => {
+  const { applyGrouping, convertCutOffs } = await import("../index.js");
+  const question = "按入院血镁分组（<0.7、0.7–1.0、>1.0 mmol/L）的院内死亡差异";
+  const [frame] = buildFrames({ question, sub_question: question, first_id: 1, extraction: extraction({ goal: "compare_groups", population: "ICU患者", exposure: "入院血镁", outcomes: ["院内死亡"] }) });
+  const groups = [{ label: "<0.7", upper: 0.7, upper_inclusive: false }, { label: "0.7-1", lower: 0.7, lower_inclusive: true, upper: 1, upper_inclusive: true }, { label: ">1", lower: 1, lower_inclusive: false }];
+  const spec = { schema_version: "1.0.0" as const, intent_family: "association" as const,
+    exposure_or_predictors: [{ name: "Magnesium", role: "exposure" as const, operational_definition: "Magnesium", definition: { condition_id: "exposure.target", source_text: "入院血镁", kind: "concept" as const, concept: "Magnesium", assertion: "present" as const }, contrast: { kind: "stated_groups" as const, groups, unit: "mmol/L" } }] };
+  const mapping = { concept_id: "magnesium", labels: { en: "Magnesium", zh: "镁" }, definition: { summary: "Magnesium" } };
+  const review = { variables: [{ role: "exposure", requested_term: "Magnesium", condition_id: "exposure.target", status: "resolved", candidates: [{ mapping }] }] } as never;
+  const converted = convertCutOffs(spec, review);
+  assert.equal(converted.problems.length, 0);
+  const contrast = converted.spec.exposure_or_predictors![0]!.contrast;
+  assert.ok(contrast?.kind === "stated_groups");
+  assert.deepEqual(contrast.groups.map(({ lower, upper }) => [lower, upper]), [[undefined, 1.702], [1.702, 2.431], [2.431, undefined]], "bounds in mg/dL, labels as written");
+  assert.deepEqual(contrast.groups.map(({ label }) => label), ["<0.7", "0.7-1", ">1"]);
+  assert.equal(contrast.unit, "mg/dL", "the bounds are labelled with the unit they are in");
+  assert.ok(converted.spec.assumptions?.some((text) => text.includes("0.7 → 1.702")), converted.spec.assumptions?.join("\n"));
+  const cohort = { rows: [1.2, 1.702, 2.0, 2.431, 2.6, null].map((value, index) => ({ analysis_id: String(index), exposure: value, outcome: index % 2 === 0 })), quality: { source_rows: {}, analysis_units: 6, complete_rows: 6, excluded_rows: 0, exclusion_reasons: {} }, cohort_integrity_id: "x",
+    columns: [{ column: "exposure", role: "exposure" as const, requested_label: "Magnesium", mapping_id: "m", value_type: "continuous" as const }] };
+  const grouped = applyGrouping(frame!, cohort, undefined, converted.spec);
+  assert.deepEqual(grouped.cohort.rows.map(({ exposure }) => exposure), ["<0.7", "0.7-1", "0.7-1", "0.7-1", ">1", null]);
+  assert.match(grouped.note!.en, /groups stated in the question: <0\.7, 0\.7-1, >1/u);
+  // A unit that cannot be converted stops the plan with the reason.
+  const wrong = convertCutOffs({ ...spec, exposure_or_predictors: [{ ...spec.exposure_or_predictors[0]!, contrast: { kind: "stated_groups" as const, groups, unit: "mg/L" } }] }, review);
+  assert.equal(wrong.problems.length, 1);
+});
+
+test("a measured value read as a presence is compared by its value or levels, and a description cannot group on many values", async () => {
+  const { measuredNotPresence } = await import("../index.js");
+  const presence = (name: string) => ({ name, role: "exposure" as const, operational_definition: `Any recorded ${name}`, definition: { condition_id: "exposure.target", source_text: name, kind: "concept" as const, concept: name, assertion: "present" as const }, contrast: { kind: "binary_presence" as const }, aggregation: "any" as const });
+  const reviewOf = (category: string, range: { min: number; max: number }) => ({ variables: [{ role: "exposure", requested_term: "x", condition_id: "exposure.target", status: "resolved",
+    candidates: [{ mapping: { concept_id: "c", category, value_type: "continuous", labels: { en: "Measured" }, definition: { summary: "s", valid_range: range } } }] }] }) as never;
+  const describe = { schema_version: "1.0.0" as const, intent_family: "association" as const, exposure_or_predictors: [presence("KDIGO stage")],
+    characteristics: [{ name: "Age", role: "covariate" as const, operational_definition: "Age" }] } as never;
+  // A stage (a score with a few levels) groups a description in its levels.
+  const stage = measuredNotPresence(describe, reviewOf("score", { min: 0, max: 4 }));
+  assert.equal(stage.problems.length, 0);
+  const exposure = stage.spec.exposure_or_predictors![0]!;
+  assert.equal(exposure.contrast?.kind, "as_recorded");
+  assert.equal(exposure.aggregation, undefined, "the variable definition's own summary (the highest stage) applies");
+  assert.ok(stage.spec.assumptions?.some((line) => line.includes("compared by its levels")));
+  // A laboratory value cannot group a description by its many values: the researcher is asked for the groups.
+  assert.equal(measuredNotPresence(describe, reviewOf("laboratory", { min: 0, max: 30 })).problems.length, 1);
+  // In an association a laboratory value is used as recorded.
+  const association = { schema_version: "1.0.0" as const, intent_family: "association" as const, exposure_or_predictors: [presence("lactate")] };
+  assert.equal(measuredNotPresence(association, reviewOf("laboratory", { min: 0, max: 30 })).spec.exposure_or_predictors![0]!.contrast?.kind, "as_recorded");
+  // A drug stays a presence (received or not).
+  assert.equal(measuredNotPresence(association, reviewOf("medication", { min: 0, max: 30 })).spec, association);
+});
+
 test("outcome parts known only from undated diagnosis codes become their own aims instead of being dropped", async () => {
   const question = "血压水平与脑血管不良结局的关联";
   const [composite] = buildFrames({ question, sub_question: question, first_id: 1, extraction: extraction({ goal: "relate_factor", exposure: "血压水平", outcomes: ["卒中", "脑出血"], composite_outcome: "脑血管不良结局" }) });
@@ -304,6 +354,23 @@ test("outcome parts known only from undated diagnosis codes become their own aim
   assert.ok(draft.frame_set.frames.every(({ status }) => status === "ready"));
   assert.ok(draft.frame_set.frames.every(({ assumptions }) => assumptions.some((text) => text.includes("association with that diagnosis"))));
   assert.equal(new Set(draft.frame_set.frames.map(({ frame_id }) => frame_id)).size, 3);
+});
+
+test("splitting a composite outcome never makes a blocked source aim runnable", async () => {
+  const question = "某药与复合结局的关系";
+  const [composite] = buildFrames({ question, sub_question: question, first_id: 1, extraction: extraction({ exposure: "某药", outcomes: ["卒中", "脑出血"], composite_outcome: "脑血管结局" }) });
+  composite!.status = "needs_clarification";
+  composite!.ambiguities.push({ code: "SLOT_MISSING", slot: "exposure", message: "No exposure was found." });
+  const service = new QuestionPipelineService({
+    framing: { frame: async () => ({ frame_set: { schema_version: "1.0.0", original_question: question, frames: [structuredClone(composite!)] }, audits: [] }) }, model: "test-model", data_source: { id: "simulated", version: "test" },
+    catalog, archive_path: "/unused.zip", mapping: { assess: async () => { throw new Error("Blocked parts must not be mapped."); } }, runner, executor: new RStudyMethodExecutor({ timeout_ms: 1_000 }), output_dir: "/unused",
+    assess_outcome_components: (components) => ({ kept: [], excluded: components.map(({ text }) => ({ text, reason: { en: "Undated.", zh: "无日期。" } })) }),
+  });
+  const draft = await service.draft(question);
+  assert.equal(draft.frame_set.frames.length, 2);
+  assert.ok(draft.frame_set.frames.every((frame) => frame.status === "needs_clarification" && frame.ambiguities.some(({ code, slot }) => code === "SLOT_MISSING" && slot === "exposure")));
+  assert.equal(draft.plans.length, 0);
+  assert.equal(draft.unanswered_frames.length, 2);
 });
 
 test("an outcome that names nothing measurable offers readings; a test run takes one, frames the question again and states the reading", async () => {
@@ -546,4 +613,57 @@ test("a saved run and draft are shown with the sentences the report prints (an o
   assert.deepEqual(run.plans[0]!.study_spec.assumptions, ["Outcomes are followed for 72 hour(s) after time zero."]);
   const draft = restateDraft({ plans: [{ plan: { plan_id: "f1", study_spec: spec } }] } as never);
   assert.deepEqual(draft.plans[0]!.plan.study_spec.assumptions, ["Outcomes are followed for 72 hour(s) after time zero."]);
+});
+
+test("a composite left with one dated part is that outcome, and is merged with the same outcome the question also asks", async () => {
+  const { assessOutcomeComponents, FileLimitationKnowledgeBaseRepository } = await import("../../mimic-limitations/index.js");
+  const knowledge = await new FileLimitationKnowledgeBaseRepository(new URL("../../../../config/mimic-limitations/mimic-iv-3.1.json", import.meta.url)).load();
+  const question = "糖尿病患者使用二甲双胍与不使用相比，心血管事件和全因死亡的差异";
+  const frames = buildFrames({ question, sub_question: question, first_id: 1, extraction: extraction({ population: "糖尿病", exposure: "二甲双胍", outcomes: ["心血管事件", "全因死亡"] }) });
+  const service = new QuestionPipelineService({
+    framing: { frame: async () => ({ frame_set: { schema_version: "1.0.0", original_question: question, frames }, audits: [] }) }, model: "test-model", data_source: { id: "simulated", version: "test" },
+    catalog, archive_path: "/unused.zip", mapping: { assess: async () => readyReview }, runner, executor: new RStudyMethodExecutor({ timeout_ms: 1_000 }), output_dir: "/unused",
+    assess_outcome_components: (components) => assessOutcomeComponents(knowledge, components),
+  });
+  const draft = await service.draft(question);
+  const outcomes = draft.frame_set.frames.map(({ outcome }) => outcome?.text);
+  assert.equal(outcomes.filter((text) => text === "全因死亡").length, 1, `all-cause death is analysed once: ${outcomes.join(", ")}`);
+  assert.ok(outcomes.includes("心肌梗死") && outcomes.includes("心力衰竭"), outcomes.join(", "));
+});
+
+test("a single outcome MIMIC-IV cannot record as written takes the limitation's substitute, and a repeat of an asked aim is merged", async () => {
+  const { assessOutcomeComponents, FileLimitationKnowledgeBaseRepository } = await import("../../mimic-limitations/index.js");
+  const knowledge = await new FileLimitationKnowledgeBaseRepository(new URL("../../../../config/mimic-limitations/mimic-iv-3.1.json", import.meta.url)).load();
+  const question = "心梗患者使用他汀与心血管死亡、全因死亡的关系";
+  const frames = buildFrames({ question, sub_question: question, first_id: 1, extraction: extraction({ population: "心梗", exposure: "他汀", outcomes: ["心血管死亡", "全因死亡"] }) });
+  const service = new QuestionPipelineService({
+    framing: { frame: async () => ({ frame_set: { schema_version: "1.0.0", original_question: question, frames }, audits: [] }) }, model: "test-model", data_source: { id: "simulated", version: "test" },
+    catalog, archive_path: "/unused.zip", mapping: { assess: async () => readyReview }, runner, executor: new RStudyMethodExecutor({ timeout_ms: 1_000 }), output_dir: "/unused",
+    assess_outcome_components: (components) => assessOutcomeComponents(knowledge, components),
+  });
+  const draft = await service.draft(question);
+  assert.deepEqual(draft.frame_set.frames.map(({ outcome }) => outcome?.text), ["全因死亡"], "cardiovascular death is analysed as all-cause death, which the question also asks");
+  assert.ok(draft.frame_set.frames[0]!.assumptions.some((text) => text.startsWith("“心血管死亡” is analysed as All-cause death: MIMIC-IV does not record cause of death")));
+});
+
+test("a description leaves out a characteristic MIMIC-IV has no variable for, and says so, instead of stopping", async () => {
+  const { preparePlan } = await import("../index.js");
+  const { compileStudyPlans } = await import("../../study-framing/index.js");
+  const question = "描述住院患者的年龄和某未知指标";
+  const [frame] = buildFrames({ question, sub_question: question, first_id: 1, extraction: extraction({ goal: "describe", outcome_kind: "none", population: "住院患者", outcomes: ["年龄", "某未知指标"] }) });
+  assert.equal(frame!.study_type, "descriptive");
+  const [plan] = compileStudyPlans(frame!, question);
+  const characteristics = plan!.study_spec.characteristics ?? [];
+  assert.equal(characteristics.length, 2, JSON.stringify(characteristics.map(({ name }) => name)));
+  const [age, unknown] = characteristics;
+  const review: StudyVariableMappingReview = { ...readyReview, variables: [
+    populationVariable, readyReview.variables[1]!,
+    { ...resolved("covariate", record("Age", "patients", ["subject_id", "anchor_age"], "continuous", "demographic")), requested_term: age!.name, condition_id: age!.definition!.condition_id },
+    { schema_version: "1.0.0", requested_term: unknown!.name, role: "covariate", status: "unmapped", candidates: [], condition_id: unknown!.definition!.condition_id, reason: "none" },
+  ] };
+  const prepared = await preparePlan(plan!, { mapping: { assess: async () => review }, catalog });
+  assert.equal(prepared.kind, "prepared", JSON.stringify((prepared as { blockers?: unknown }).blockers ?? null).slice(0, 400));
+  const spec = (prepared as { study_spec?: NonNullable<typeof plan>["study_spec"] }).study_spec!;
+  assert.deepEqual(spec.characteristics?.map(({ name }) => name), [age!.name]);
+  assert.ok(spec.assumptions?.some((text) => text.includes("Not described because MIMIC-IV has no matching variable")));
 });

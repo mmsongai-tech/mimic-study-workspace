@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0.0",
+  "version": "1.0.0",
+  "status": "team_reviewed",
+  "author": "platform-team",
+  "definition_id": "copd_exacerbation",
+  "kind": "diagnosis",
+  "labels": {
+    "en": "COPD exacerbation",
+    "zh": "慢阻肺急性加重"
+  },
+  "synonyms": [
+    "COPD exacerbation",
+    "acute exacerbation of COPD",
+    "AECOPD",
+    "exacerbation of chronic obstructive pulmonary disease",
+    "COPD acute exacerbation",
+    "慢性阻塞性肺疾病急性加重",
+    "COPD急性加重",
+    "慢阻肺急性加重期",
+    "AECOPD患者"
+  ],
+  "meaning": "Coded acute exacerbation of COPD, or COPD with an acute lower respiratory infection (ICD-9 491.21, 491.22; ICD-10 J44.0, J44.1). Diagnosis codes carry no date; exacerbations coded only as COPD (496, J44.9) are not counted.",
+  "diagnosis": {
+    "codes": [
+      {
+        "code": "49121",
+        "version": 9
+      },
+      {
+        "code": "49122",
+        "version": 9
+      },
+      {
+        "code": "J440",
+        "version": 10
+      },
+      {
+        "code": "J441",
+        "version": 10
+      }
+    ]
+  }
+}

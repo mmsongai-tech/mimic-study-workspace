@@ -4,12 +4,13 @@ import type { MimicTerminologyMatch } from "./terminology-gateway.js";
 import { variableDictionaryEvidenceKey, type VariableMappingRecord } from "./variable-mapping.js";
 
 /** `counted_local_forms`: the groups of `local_dosage_forms` that are this class's own route (eye forms for ophthalmic beta blockers); every other locally applied form is left out. */
-export interface DrugClass { class_id: string; atc: string; labels: { en: string; zh: string }; synonyms: string[]; ingredients: string[]; counted_local_forms?: string[] }
+/** `measured_substance`: the substance is also a laboratory measurement (albumin); its name is the drug only in a treatment comparison. */
+export interface DrugClass { class_id: string; atc: string; labels: { en: string; zh: string }; synonyms: string[]; ingredients: string[]; counted_local_forms?: string[]; measured_substance?: true }
 /**
  * `ingredient_names`: other names (Chinese names, trade or international names) of an ingredient, matched by rule so a small model never has to translate a drug name. `label_exclusions`: prescription labels containing the listed words are not counted for that ingredient (valsartan excludes the sacubitril combination, a different drug).
  * `local_dosage_forms`: words, by group, that name a locally applied dosage form ("oint", "ophth", "enema"); a label naming one, as a whole word, is left out of every class that does not count that group.
  */
-export interface DrugClassKnowledge { schema_version: "1.0.0"; knowledge_version: string; provenance: string; classes: DrugClass[]; label_exclusions?: Record<string, string[]>; ingredient_names?: Record<string, string[]>; local_dosage_forms?: Record<string, string[]> }
+export interface DrugClassKnowledge { schema_version: "1.0.0"; knowledge_version: string; provenance: string; classes: DrugClass[]; label_exclusions?: Record<string, string[]>; ingredient_names?: Record<string, string[]>; local_dosage_routes?: Record<string, string[]>; local_dosage_forms?: Record<string, string[]> }
 
 const key = (value: string): string => value.normalize("NFKC").toLocaleLowerCase().replaceAll("β", "beta").replaceAll(/[^\p{L}\p{N}]+/gu, "");
 
@@ -22,6 +23,9 @@ export class FileDrugClassRepository {
     // A misspelt group would silently leave a class's own route out.
     const unknown = parsed.classes.flatMap(({ counted_local_forms }) => counted_local_forms ?? []).filter((group) => !(group in (parsed.local_dosage_forms ?? {})));
     if (unknown.length) throw new Error(`The drug-class knowledge file counts unknown local dosage forms: ${[...new Set(unknown)].join(", ")}.`);
+    // A route group must be a dosage-form group, so a class that counts the form also counts its routes.
+    const unknownRoutes = Object.keys(parsed.local_dosage_routes ?? {}).filter((group) => !(group in (parsed.local_dosage_forms ?? {})));
+    if (unknownRoutes.length) throw new Error(`The drug-class knowledge file lists routes for unknown local dosage forms: ${unknownRoutes.join(", ")}.`);
     return parsed;
   }
 }
@@ -45,8 +49,9 @@ const countsForClass = (knowledge: DrugClassKnowledge, drugClass: DrugClass, lab
  * A drug named with how it was given ("beta-blocker use", "statin therapy", "他汀使用") is the drug: these words are dropped before the name
  * is looked up, so the result does not depend on whether the model happened to keep or drop them.
  */
-const USE_WORDS = /\b(?:use|used|using|usage|therapy|treatment|treated|administration|administered|exposure|medication|medications|drug|drugs)\b|使用|用药|治疗|药物|药品/giu;
-const withoutUseWords = (term: string): string => term.replaceAll(USE_WORDS, " ").trim();
+// A dose asked about ("每日镇静药物剂量", "daily sedative dose") names the drug too: the dose itself is read by the framing.
+const USE_WORDS = /\b(?:use|used|using|usage|therapy|treatment|treated|administration|administered|exposure|medication|medications|drug|drugs|dose|doses|dosage|daily|cumulative)\b|anticoagulation|使用|用药|治疗|药物|药品|剂量|用量|每日|每天|日均|累计|抗凝/giu;
+export const withoutUseWords = (term: string): string => term.replaceAll(USE_WORDS, " ").trim();
 
 /** Finds the class a requested term names (label or synonym, ignoring case, spacing and punctuation; plural "s" tolerated). */
 export const matchDrugClass = (knowledge: DrugClassKnowledge, term: string | undefined): DrugClass | undefined => {
@@ -54,7 +59,8 @@ export const matchDrugClass = (knowledge: DrugClassKnowledge, term: string | und
   const stripped = withoutUseWords(term);
   if (stripped && stripped !== term.trim()) { const named = matchDrugClass(knowledge, stripped); if (named) return named; }
   const wanted = key(term);
-  if (wanted.length < 3) return undefined;
+  // Two Chinese characters name a class ("镇静" once the dose and drug words are gone); two Latin letters do not.
+  if (wanted.length < (/\p{Script=Han}/u.test(wanted) ? 2 : 3)) return undefined;
   return knowledge.classes.find((drugClass) => [drugClass.labels.en, drugClass.labels.zh, ...drugClass.synonyms].some((name) => {
     const candidate = key(name);
     return candidate === wanted || `${candidate}s` === wanted || candidate === `${wanted}s`;
@@ -100,6 +106,7 @@ export const uncataloguedIngredientClass = (knowledge: DrugClassKnowledge, name:
  */
 export const drugClassMapping = (knowledge: DrugClassKnowledge, drugClass: DrugClass, requestedTerm: string, matches: MimicTerminologyMatch[], now: string): VariableMappingRecord | undefined => {
   const leftOut = Object.keys(knowledge.local_dosage_forms ?? {}).filter((group) => !drugClass.counted_local_forms?.includes(group));
+  const excludedRoutes = [...new Set(Object.entries(knowledge.local_dosage_routes ?? {}).filter(([group]) => !drugClass.counted_local_forms?.includes(group)).flatMap(([, routes]) => routes))].sort();
   const labels = [...new Map(matches
     .filter(({ dictionary, label }) => dictionary === "prescriptions_drug" && countsForClass(knowledge, drugClass, label) && drugClass.ingredients.some((ingredient) => label.toLocaleLowerCase().includes(ingredient) && !(knowledge.label_exclusions?.[ingredient] ?? []).some((word) => label.toLocaleLowerCase().includes(word))))
     .map((match) => [match.identifier, match])).values()].sort((a, b) => a.identifier.localeCompare(b.identifier));
@@ -116,7 +123,10 @@ export const drugClassMapping = (knowledge: DrugClassKnowledge, drugClass: DrugC
       value_rule: `Presence of one of ${values.length} local prescription labels containing a member ingredient name (combination products included${leftOut.length ? `; labels of a locally applied form left out: ${leftOut.join(", ")}` : ""}).`,
       missingness_rule: "No matching prescription in the window is treated as unexposed during the index admission.",
     },
-    sources: [{ kind: "medication_label", schema: "mimiciv_hosp", table: "prescriptions", columns: ["subject_id", "hadm_id", "starttime", "stoptime", "drug", "dose_val_rx", "dose_unit_rx", "route"], dictionary_table: "prescriptions_drug", value_filters: [{ column: "drug", values }] }],
+    // A label names no route when the same drug is given several ways ("Hydrocortisone" by mouth or on the skin), so a prescription given
+    // by a locally applied route the class does not count is left out by its route too.
+    sources: [{ kind: "medication_label", schema: "mimiciv_hosp", table: "prescriptions", columns: ["subject_id", "hadm_id", "starttime", "stoptime", "drug", "dose_val_rx", "dose_unit_rx", "route"], dictionary_table: "prescriptions_drug", value_filters: [{ column: "drug", values }],
+      ...(excludedRoutes.length ? { excluded_values: [{ column: "route", values: excludedRoutes }] } : {}) }],
     status: "validated", provenance: "realtime_discovery",
     evidence: {
       dictionary_entries: labels.map((match) => { const entry = { dictionary: match.dictionary, identifier: match.identifier, label: match.label }; return { evidence_key: variableDictionaryEvidenceKey(entry), ...entry }; }),
@@ -124,4 +134,14 @@ export const drugClassMapping = (knowledge: DrugClassKnowledge, drugClass: DrugC
     },
     created_at: now, updated_at: now,
   };
+};
+
+/**
+ * The catalogued drug a measured substance's name stands for ("白蛋白", "Albumin") when it is given as a treatment, or undefined. Only a
+ * class marked measured_substance qualifies: elsewhere the name is the laboratory value.
+ */
+export const treatmentSubstance = (knowledge: DrugClassKnowledge, term: string | undefined): string | undefined => {
+  if (!term) return undefined;
+  const named = matchDrugClass(knowledge, term) ?? knowledge.classes.find((drugClass) => drugClass.ingredients.includes(ingredientFor(knowledge, term) ?? ""));
+  return named?.measured_substance ? named.labels.en : undefined;
 };

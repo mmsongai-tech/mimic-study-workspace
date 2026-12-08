@@ -1,0 +1,341 @@
+{
+  "schema_version": "1.0.0",
+  "version": "1.0.0",
+  "status": "team_reviewed",
+  "author": "platform-team",
+  "definition_id": "upper_gastrointestinal_bleeding",
+  "kind": "diagnosis",
+  "labels": {
+    "en": "Upper gastrointestinal bleeding",
+    "zh": "上消化道出血"
+  },
+  "synonyms": [
+    "upper GI bleeding",
+    "upper GI bleed",
+    "upper GI hemorrhage",
+    "UGIB",
+    "upper gastrointestinal hemorrhage",
+    "上消化道大出血"
+  ],
+  "meaning": "Coded bleeding above the ligament of Treitz: variceal bleeding, esophageal, gastric, duodenal and peptic ulcer with hemorrhage, Mallory-Weiss tear, gastritis or duodenitis with bleeding, gastroduodenal angiodysplasia with bleeding, hematemesis and melena (ICD-9 456.0, 530–537, 578.0–578.1; ICD-10 I85.x1, K22–K31, K92.0–K92.1). Unspecified GI hemorrhage (578.9, K92.2) is not counted.",
+  "diagnosis": {
+    "codes": [
+      {
+        "code": "4560",
+        "version": 9
+      },
+      {
+        "code": "45620",
+        "version": 9
+      },
+      {
+        "code": "53021",
+        "version": 9
+      },
+      {
+        "code": "5307",
+        "version": 9
+      },
+      {
+        "code": "53082",
+        "version": 9
+      },
+      {
+        "code": "53100",
+        "version": 9
+      },
+      {
+        "code": "53101",
+        "version": 9
+      },
+      {
+        "code": "53120",
+        "version": 9
+      },
+      {
+        "code": "53121",
+        "version": 9
+      },
+      {
+        "code": "53140",
+        "version": 9
+      },
+      {
+        "code": "53141",
+        "version": 9
+      },
+      {
+        "code": "53160",
+        "version": 9
+      },
+      {
+        "code": "53161",
+        "version": 9
+      },
+      {
+        "code": "53200",
+        "version": 9
+      },
+      {
+        "code": "53201",
+        "version": 9
+      },
+      {
+        "code": "53220",
+        "version": 9
+      },
+      {
+        "code": "53221",
+        "version": 9
+      },
+      {
+        "code": "53240",
+        "version": 9
+      },
+      {
+        "code": "53241",
+        "version": 9
+      },
+      {
+        "code": "53260",
+        "version": 9
+      },
+      {
+        "code": "53261",
+        "version": 9
+      },
+      {
+        "code": "53300",
+        "version": 9
+      },
+      {
+        "code": "53301",
+        "version": 9
+      },
+      {
+        "code": "53320",
+        "version": 9
+      },
+      {
+        "code": "53321",
+        "version": 9
+      },
+      {
+        "code": "53340",
+        "version": 9
+      },
+      {
+        "code": "53341",
+        "version": 9
+      },
+      {
+        "code": "53360",
+        "version": 9
+      },
+      {
+        "code": "53361",
+        "version": 9
+      },
+      {
+        "code": "53400",
+        "version": 9
+      },
+      {
+        "code": "53401",
+        "version": 9
+      },
+      {
+        "code": "53420",
+        "version": 9
+      },
+      {
+        "code": "53421",
+        "version": 9
+      },
+      {
+        "code": "53440",
+        "version": 9
+      },
+      {
+        "code": "53441",
+        "version": 9
+      },
+      {
+        "code": "53460",
+        "version": 9
+      },
+      {
+        "code": "53461",
+        "version": 9
+      },
+      {
+        "code": "53501",
+        "version": 9
+      },
+      {
+        "code": "53511",
+        "version": 9
+      },
+      {
+        "code": "53521",
+        "version": 9
+      },
+      {
+        "code": "53531",
+        "version": 9
+      },
+      {
+        "code": "53541",
+        "version": 9
+      },
+      {
+        "code": "53551",
+        "version": 9
+      },
+      {
+        "code": "53561",
+        "version": 9
+      },
+      {
+        "code": "53783",
+        "version": 9
+      },
+      {
+        "code": "5780",
+        "version": 9
+      },
+      {
+        "code": "5781",
+        "version": 9
+      },
+      {
+        "code": "I8501",
+        "version": 10
+      },
+      {
+        "code": "I8511",
+        "version": 10
+      },
+      {
+        "code": "K2211",
+        "version": 10
+      },
+      {
+        "code": "K226",
+        "version": 10
+      },
+      {
+        "code": "K250",
+        "version": 10
+      },
+      {
+        "code": "K252",
+        "version": 10
+      },
+      {
+        "code": "K254",
+        "version": 10
+      },
+      {
+        "code": "K256",
+        "version": 10
+      },
+      {
+        "code": "K260",
+        "version": 10
+      },
+      {
+        "code": "K262",
+        "version": 10
+      },
+      {
+        "code": "K264",
+        "version": 10
+      },
+      {
+        "code": "K266",
+        "version": 10
+      },
+      {
+        "code": "K270",
+        "version": 10
+      },
+      {
+        "code": "K272",
+        "version": 10
+      },
+      {
+        "code": "K274",
+        "version": 10
+      },
+      {
+        "code": "K276",
+        "version": 10
+      },
+      {
+        "code": "K280",
+        "version": 10
+      },
+      {
+        "code": "K282",
+        "version": 10
+      },
+      {
+        "code": "K284",
+        "version": 10
+      },
+      {
+        "code": "K286",
+        "version": 10
+      },
+      {
+        "code": "K2901",
+        "version": 10
+      },
+      {
+        "code": "K2921",
+        "version": 10
+      },
+      {
+        "code": "K2931",
+        "version": 10
+      },
+      {
+        "code": "K2941",
+        "version": 10
+      },
+      {
+        "code": "K2951",
+        "version": 10
+      },
+      {
+        "code": "K2961",
+        "version": 10
+      },
+      {
+        "code": "K2971",
+        "version": 10
+      },
+      {
+        "code": "K2981",
+        "version": 10
+      },
+      {
+        "code": "K2991",
+        "version": 10
+      },
+      {
+        "code": "K31811",
+        "version": 10
+      },
+      {
+        "code": "K920",
+        "version": 10
+      },
+      {
+        "code": "K921",
+        "version": 10
+      }
+    ]
+  }
+}

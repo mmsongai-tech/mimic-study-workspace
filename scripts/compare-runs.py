@@ -20,8 +20,8 @@ def load(directory, run_id):
 
 def summarize(plan):
     result = plan.get("result") or {}
-    estimates = [(e["label"], None if e.get("estimate") is None else round(e["estimate"], 3), None if e.get("ci_low") is None else round(e["ci_low"], 3), None if e.get("ci_high") is None else round(e["ci_high"], 3))
-                 for e in result.get("estimates", []) if "sensitivity" not in e["label"]][:2]
+    estimates = [(e["label"].replace(",", ""), None if e.get("estimate") is None else round(e["estimate"], 3), None if e.get("ci_low") is None else round(e["ci_low"], 3), None if e.get("ci_high") is None else round(e["ci_high"], 3))
+                 for e in result.get("estimates", [])]  # every row: the sparse-data (Firth) rows come last and once changed unseen
     variables = {(c.get("role"), c.get("label")): (c.get("mapping_id"), c.get("n_true"), c.get("n")) for c in plan.get("data_profile") or [] if c.get("role") in ("outcome", "exposure", "predictor")}
     return {"status": plan["status"], "n": result.get("n_analysed"), "estimates": estimates, "variables": variables, "rows": (plan.get("cohort") or {}).get("rows")}
 

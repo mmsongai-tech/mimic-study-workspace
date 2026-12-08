@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { QuestionRunResult } from "../../question-pipeline/index.js";
-import { assumptionText, buildLabeler, checkText, estimateLabel } from "../chinese-rendering.js";
+import { assumptionText, buildLabeler, checkText, estimateLabel, warningText } from "../chinese-rendering.js";
 import { buildReportDocument } from "../index.js";
 
 // Synthetic fixture: hand-written frame and plan, no run data.
@@ -145,4 +145,20 @@ test("a description's estimate labels, group columns and default sentence read i
   assert.equal(estimateLabel("Beta blockers in Administrative sex = F", zh), "β受体阻滞剂（性别 = F）");
   assert.match(assumptionText("A description reports the number of patients, Table 1 and each characteristic's proportion or mean with its 95% confidence interval, in the whole cohort and in each group; nothing is adjusted, so a difference between groups is not an effect. Each characteristic is described among the patients in whom it is recorded (compiler 1.6.0).", zh), /^描述性研究报告患者人数.*编译器 1\.6\.0/u);
   assert.equal(checkText("Lactate: 40% recorded", (name) => (name === "Lactate" ? "乳酸" : undefined)), "乳酸：40% 有记录");
+});
+
+// Review of 2026-11-11 (paper brief C4): the Firth warning states the trigger that applied, in both languages.
+test("the sparse-data (Firth) warning and label read in Chinese with the trigger that applied", () => {
+  const zh = (name: string) => ({ "beta blockers": "β受体阻滞剂" } as Record<string, string>)[name.toLowerCase()];
+  const sentence = (because: string) => `A sparse-data (Firth penalised-likelihood) odds ratio is added because ${because}; its interval is wide and only a rough guide.`;
+  const tail = "另加稀疏数据校正（Firth 惩罚似然）比值比；其区间很宽，只能作粗略参考。";
+  assert.equal(warningText(sentence("the exposed group has fewer than 10 outcome events"), zh), `因暴露组结局事件少于 10 个，${tail}`);
+  assert.equal(warningText(sentence("both the exposed and the unexposed group have fewer than 10 outcome events"), zh), `因暴露组和未暴露组结局事件均少于 10 个，${tail}`);
+  assert.equal(warningText(sentence("the usual odds ratio diverged or could not be estimated (Beta blockers (adjusted); Beta blockers in Sex = F)"), zh), `因常规比值比发散或无法估计（β受体阻滞剂（adjusted）；β受体阻滞剂（Sex = F）），${tail}`);
+  assert.equal(warningText(sentence("the unexposed group has fewer than 10 outcome events and the usual odds ratio diverged or could not be estimated (Beta blockers (crude))"), zh), `因未暴露组结局事件少于 10 个，且常规比值比发散或无法估计（β受体阻滞剂（crude）），${tail}`);
+  assert.equal(warningText("A sparse-data (Firth penalised-likelihood) odds ratio is added for Beta blockers (adjusted) because the exposed group has fewer than 10 outcome events; it is only a rough guide.", zh), "因暴露组结局事件少于 10 个，为β受体阻滞剂（adjusted）另加稀疏数据校正（Firth 惩罚似然）比值比；只能作粗略参考。");
+  // An unknown reason stays in English rather than being half translated.
+  assert.equal(warningText(sentence("something else happened"), zh), sentence("something else happened"));
+  // Invented count to check the translation of a comma-formatted label.
+  assert.equal(estimateLabel("Beta blockers (Firth penalised likelihood, sparse data; <10 events exposed / 1,234 unexposed)", zh), "β受体阻滞剂（稀疏数据校正，Firth 惩罚似然；暴露组 <10 个结局事件 / 未暴露组 1,234 个）");
 });

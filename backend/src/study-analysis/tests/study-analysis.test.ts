@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { assessMethodReadiness, methodOptions, RStudyMethodExecutor, type AnalysisDatasetProfile, type AnalysisOutcomeType } from "../index.js";
@@ -51,9 +51,11 @@ const simulate = (n: number): Array<Record<string, unknown>> => {
 
 test("runs registered methods end to end in R and removes the patient-level input", { timeout: 300_000 }, async () => {
   const rows = simulate(800);
-  const executor = new RStudyMethodExecutor({ timeout_ms: 120_000 });
+  // A private temporary root: the shared one also holds folders of analyses running in parallel (other tests, a local server).
   const base = await mkdtemp(join(tmpdir(), "study-analysis-test-"));
-  const before = new Set((await readdir(tmpdir())).filter((name) => name.startsWith("mimic-study-method-")));
+  const tempRoot = join(base, "tmp"); await mkdir(tempRoot);
+  const executor = new RStudyMethodExecutor({ timeout_ms: 120_000, temp_root: tempRoot });
+  const before = new Set((await readdir(tempRoot)).filter((name) => name.startsWith("mimic-study-method-")));
   try {
     const cases: Array<[string, "binary" | "time_to_event", string]> = [
       ["regression.adjusted", "binary", "odds_ratio"], ["treatment.iptw", "binary", "odds_ratio"], ["survival.cox", "time_to_event", "hazard_ratio"],
@@ -71,7 +73,7 @@ test("runs registered methods end to end in R and removes the patient-level inpu
     const hazard = cox.estimates.find(({ measure }) => measure === "hazard_ratio")!;
     assert.ok(Number(hazard.estimate) < 1, "the simulated protective effect is recovered");
     assert.ok(cox.figures.some(({ kind }) => kind === "kaplan_meier"));
-    const after = (await readdir(tmpdir())).filter((name) => name.startsWith("mimic-study-method-") && !before.has(name));
+    const after = (await readdir(tempRoot)).filter((name) => name.startsWith("mimic-study-method-") && !before.has(name));
     assert.deepEqual(after, [], "temporary patient-level CSV directories are removed");
   } finally {
     await rm(base, { recursive: true, force: true });
@@ -101,6 +103,32 @@ test("IPTW balances a rare exposure (weights are truncated within each treatment
     const balance = result.tables.balance![0]!;
     assert.ok(Number(balance.smd_before) > 0.3, "the simulated exposure is imbalanced on age");
     assert.ok(Number(balance.smd_after) < 0.1, `weighting balances age (after ${balance.smd_after})`);
+  } finally { await rm(base, { recursive: true, force: true }); }
+});
+
+test("when IPTW leaves the groups unbalanced, overlap weights balance them and IPTW stays as a sensitivity row", { timeout: 120_000 }, async () => {
+  let seed = 7; const random = (): number => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
+  const normal = (): number => Math.sqrt(-2 * Math.log(random() || 1e-9)) * Math.cos(2 * Math.PI * random());
+  // Strong confounding: nearly every patient with a high score is exposed, so truncated inverse weights cannot balance the score.
+  const make = (strength: number) => Array.from({ length: 4000 }, (_, index) => {
+    const score = normal(); const flag = random() < 0.4;
+    const exposed = random() < 1 / (1 + Math.exp(-(-0.5 + strength * score + (flag ? 0.8 : 0))));
+    return { analysis_id: String(index), exposure: exposed, outcome: random() < 1 / (1 + Math.exp(-(-2 + 0.6 * score + 0.3 * Number(exposed)))), covariate_0: score, covariate_1: flag };
+  });
+  const base = await mkdtemp(join(tmpdir(), "study-analysis-overlap-"));
+  try {
+    const config = { method_id: "treatment.iptw", outcome_type: "binary" as const, covariates: ["covariate_0", "covariate_1"] };
+    const strong = await new RStudyMethodExecutor().run(make(3.5), config, join(base, "strong"));
+    assert.equal(strong.status, "completed", strong.error);
+    assert.equal(strong.diagnostics.weighting, "overlap");
+    assert.ok(Number(strong.diagnostics.max_smd_after_iptw) > 0.1, `IPTW was unbalanced (${strong.diagnostics.max_smd_after_iptw})`);
+    assert.ok(Number(strong.diagnostics.max_smd_after) <= 0.01, `overlap weights balance the means exactly (${strong.diagnostics.max_smd_after})`);
+    assert.ok(strong.estimates.some(({ label }) => label.endsWith("(overlap weights)")) && strong.estimates.some(({ label }) => label.endsWith("(IPTW, sensitivity)")));
+    assert.ok(strong.warnings.some((text) => text.startsWith("Inverse probability weights left the groups unbalanced")));
+    assert.ok(!strong.warnings.some((text) => text.startsWith("Residual imbalance after adjustment")), "the balance warning belongs to the weights used");
+    const mild = await new RStudyMethodExecutor().run(make(0.5), config, join(base, "mild"));
+    assert.equal(mild.diagnostics.weighting, "iptw", "IPTW is kept when it balances the groups");
+    assert.ok(mild.estimates.some(({ label }) => label.endsWith("(IPTW)")));
   } finally { await rm(base, { recursive: true, force: true }); }
 });
 
@@ -223,6 +251,91 @@ test("a group with no events gets a finite Firth estimate beside the diverging u
     assert.ok(firth, "a Firth estimate is added when a group has no events");
     assert.ok(firth!.estimate! > 0 && firth!.estimate! < 1, "no events among the exposed means a protective but finite odds ratio");
     assert.ok(Number.isFinite(firth!.ci_low!) && Number.isFinite(firth!.ci_high!) && firth!.ci_high! < 100);
+    assert.ok(result.warnings.some((warning) => /because the exposed group has fewer than 10 outcome events and the usual odds ratio diverged/u.test(warning)), "the warning names both triggers");
+  } finally { await rm(base, { recursive: true, force: true }); }
+});
+
+// Review of 2026-11-11 (paper brief C4): the Firth check also fired when the analysis produced no odds ratio at all, so a modified
+// Poisson model and an unadjusted test with plenty of events got an "adjusted Firth OR" and the false warning "a group has few
+// events or the usual estimate diverged"; for the unadjusted test that Firth OR then held the only E-value.
+const lcg = (start: number) => { let seed = start; return (): number => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; }; };
+const firthWarnings = (warnings: string[]) => warnings.filter((warning) => /Firth/u.test(warning));
+/** Every E-value row names the estimate it describes by term, label and measure, and that estimate exists. */
+const assertEValuesTied = (result: Awaited<ReturnType<RStudyMethodExecutor["run"]>>, method: string) => {
+  for (const row of result.tables.sensitivity ?? []) {
+    assert.ok(typeof row.term === "string" && typeof row.measure === "string", `${method}: the E-value row names its term and measure`);
+    assert.ok(result.estimates.some(({ term, label, measure }) => term === row.term && label === row.estimate && measure === row.measure), `${method}: the E-value row ${String(row.estimate)} belongs to a reported estimate`);
+  }
+};
+
+test("an analysis that does not answer with a logistic odds ratio never gets a Firth estimate or its warning", { timeout: 300_000 }, async () => {
+  const random = lcg(31);
+  // Plenty of events in both groups (about 15% and 10% of 3,000 simulated patients).
+  const rows = Array.from({ length: 3000 }, (_, index) => {
+    const age = 40 + 50 * random(); const exposed = random() < 0.4;
+    return { analysis_id: String(index), exposure: exposed, outcome: random() < (exposed ? 0.15 : 0.1), covariate_0: age, mediator_0: age + 5 * random() };
+  });
+  // Few events among the exposed: the risk ratio is unstable, but it still has no Firth counterpart.
+  const sparse = rows.map((row, index) => ({ ...row, exposure: index < 200, outcome: index < 200 ? index % 40 === 0 : row.outcome }));
+  const executor = new RStudyMethodExecutor({ timeout_ms: 120_000 });
+  const base = await mkdtemp(join(tmpdir(), "study-analysis-no-firth-"));
+  try {
+    const config = { outcome_type: "binary" as const, covariates: ["covariate_0"], mediator: "mediator_0", labels: { exposure: "Simulated drug" } };
+    for (const method_id of ["regression.modified_poisson", "tests.unadjusted", "mediation.product", "regression.adjusted", "treatment.iptw"]) {
+      const result = await executor.run(rows, { ...config, method_id }, join(base, method_id));
+      assert.equal(result.status, "completed", `${method_id}: ${result.error ?? ""}`);
+      assert.equal(result.estimates.some(({ term }) => term === "exposure_firth"), false, `${method_id}: no Firth estimate with plenty of events`);
+      assert.deepEqual(firthWarnings(result.warnings), [], `${method_id}: no Firth warning`);
+      assertEValuesTied(result, method_id);
+    }
+    const unadjusted = await executor.run(rows, { ...config, method_id: "tests.unadjusted" }, join(base, "unadjusted-again"));
+    assert.equal(unadjusted.tables.sensitivity, undefined, "a risk difference and a test have no E-value, and no other estimate supplies one");
+    const poisson = await executor.run(sparse, { ...config, method_id: "regression.modified_poisson" }, join(base, "sparse-poisson"));
+    assert.equal(poisson.status, "completed", poisson.error ?? "");
+    assert.equal(poisson.estimates.some(({ term }) => term === "exposure_firth"), false, "a risk ratio with few events still gets no Firth odds ratio");
+    assert.deepEqual(firthWarnings(poisson.warnings), []);
+  } finally { await rm(base, { recursive: true, force: true }); }
+});
+
+test("a logistic analysis gets a Firth estimate when a group has few events, and the warning names that trigger", { timeout: 120_000 }, async () => {
+  const random = lcg(37);
+  // 200 exposed with 5 events (a finite but unstable odds ratio), 2,800 unexposed with about 10% events.
+  const rows = Array.from({ length: 3000 }, (_, index) => {
+    const exposed = index < 200;
+    return { analysis_id: String(index), exposure: exposed, outcome: exposed ? index % 40 === 0 : random() < 0.1, covariate_0: 40 + 50 * random() };
+  });
+  const base = await mkdtemp(join(tmpdir(), "study-analysis-few-events-"));
+  try {
+    const result = await new RStudyMethodExecutor().run(rows, { method_id: "regression.adjusted", outcome_type: "binary", covariates: ["covariate_0"], labels: { exposure: "Simulated drug" } }, base);
+    assert.equal(result.status, "completed", result.error);
+    const firth = result.estimates.find(({ term }) => term === "exposure_firth");
+    assert.ok(firth && Number.isFinite(firth.estimate) && firth.estimate! > 0, "a Firth odds ratio is added");
+    assert.equal(firth!.measure, "odds_ratio");
+    assert.match(firth!.label, /<10 events exposed/u, "a small event count is shown as <10, not exactly");
+    const [warning, ...others] = firthWarnings(result.warnings);
+    assert.equal(others.length, 0);
+    assert.match(warning ?? "", /because the exposed group has fewer than 10 outcome events;/u);
+    assert.doesNotMatch(warning ?? "", /diverged|unexposed group/u, "the usual odds ratio is finite here, so divergence is not claimed");
+    assertEValuesTied(result, "regression.adjusted");
+  } finally { await rm(base, { recursive: true, force: true }); }
+});
+
+test("a logistic analysis whose odds ratio diverges from separation gets a Firth estimate, and the warning names the diverged estimates", { timeout: 120_000 }, async () => {
+  const random = lcg(41);
+  // Every one of 80 exposed patients has the outcome (separation) although both groups have plenty of events.
+  const rows = Array.from({ length: 3000 }, (_, index) => {
+    const exposed = index < 80;
+    return { analysis_id: String(index), exposure: exposed, outcome: exposed || random() < 0.1, covariate_0: 40 + 50 * random() };
+  });
+  const base = await mkdtemp(join(tmpdir(), "study-analysis-separation-"));
+  try {
+    const result = await new RStudyMethodExecutor().run(rows, { method_id: "regression.adjusted", outcome_type: "binary", covariates: ["covariate_0"], labels: { exposure: "Simulated drug" } }, base);
+    assert.equal(result.status, "completed", result.error);
+    const firth = result.estimates.find(({ term }) => term === "exposure_firth");
+    assert.ok(firth && Number.isFinite(firth.estimate) && firth.estimate! > 1 && Number.isFinite(firth.ci_high), "the Firth odds ratio stays finite");
+    const [warning] = firthWarnings(result.warnings);
+    assert.match(warning ?? "", /for Simulated drug \(adjusted\) because the usual odds ratio diverged;/u);
+    assert.doesNotMatch(warning ?? "", /fewer than/u, "both groups have plenty of events, so few events are not claimed");
   } finally { await rm(base, { recursive: true, force: true }); }
 });
 
@@ -289,4 +402,35 @@ test("describes each characteristic overall and by a yes/no grouping without dro
   } finally {
     await rm(base, { recursive: true, force: true });
   }
+});
+
+// Synthetic data: changing the other stratum cannot change the Firth refit for the reported first stratum.
+test("the Firth estimate refits the headline subgroup and its own weights", { timeout: 120_000 }, async () => {
+  const random = lcg(179);
+  const rows = Array.from({ length: 1200 }, (_, index) => {
+    const modifier = index < 600 ? 0 : 1;
+    const covariate = random();
+    const exposure = random() < (0.15 + 0.6 * covariate);
+    const outcome = modifier === 0 && exposure ? false : random() < (modifier === 0 ? 0.12 : 0.25);
+    return { analysis_id: String(index), exposure, outcome, covariate_0: covariate, modifier_0: modifier };
+  });
+  const changedOtherGroup = rows.map((row) => row.modifier_0 === 1 ? { ...row, outcome: !row.outcome } : row);
+  const executor = new RStudyMethodExecutor({ timeout_ms: 120_000 });
+  const base = await mkdtemp(join(tmpdir(), "study-analysis-firth-subgroup-"));
+  try {
+    for (const method_id of ["modification.stratified", "modification.iptw_interaction"]) {
+      const config = { method_id, outcome_type: "binary" as const, covariates: ["covariate_0"], modifier: "modifier_0" };
+      const first = await executor.run(rows, config, join(base, method_id, "first"));
+      const second = await executor.run(changedOtherGroup, config, join(base, method_id, "second"));
+      assert.equal(first.status, "completed", first.error);
+      assert.equal(second.status, "completed", second.error);
+      const a = first.estimates.find(({ term }) => term === "exposure_firth");
+      const b = second.estimates.find(({ term }) => term === "exposure_firth");
+      assert.ok(a && b, `${method_id}: sparse headline has a Firth refit`);
+      assert.match(a.label, /modifier_0 = 0/u);
+      assert.equal(a.estimate, b.estimate, `${method_id}: refit must use the headline subgroup`);
+      assert.equal(a.ci_low, b.ci_low);
+      assert.equal(a.ci_high, b.ci_high);
+    }
+  } finally { await rm(base, { recursive: true, force: true }); }
 });

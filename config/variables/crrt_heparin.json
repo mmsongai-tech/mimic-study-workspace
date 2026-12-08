@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0.0",
+  "version": "1.0.0",
+  "status": "team_reviewed",
+  "author": "platform-team",
+  "definition_id": "crrt_heparin",
+  "kind": "drug",
+  "labels": {
+    "en": "Heparin for the CRRT circuit",
+    "zh": "CRRT肝素抗凝"
+  },
+  "synonyms": [
+    "CRRT heparin",
+    "heparin anticoagulation for CRRT",
+    "prefilter heparin",
+    "CRRT肝素抗凝",
+    "滤器前肝素",
+    "CRRT肝素"
+  ],
+  "meaning": "Heparin infused into the CRRT circuit before the filter (Heparin Sodium (CRRT-Prefilter)). Systemic heparin is the heparin drug classes.",
+  "drug": {
+    "input_item_ids": [
+      230044
+    ]
+  }
+}

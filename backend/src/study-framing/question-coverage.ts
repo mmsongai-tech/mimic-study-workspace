@@ -53,7 +53,8 @@ const slotTexts = (slot: FrameSlot | undefined): string[] => slot ? [slot.text, 
 export const unaccountedConcepts = (frame: StudyFrame, find: (text: string) => Set<string>): string[] => {
   const named = find(frame.sub_question);
   if (!named.size) return [];
-  const carried = [frame.population, frame.exposure, frame.outcome, ...frame.modifiers, ...frame.mediators, ...frame.predictors, ...(frame.characteristics ?? [])].flatMap(slotTexts);
+  const carried = [...[frame.population, frame.exposure, frame.outcome, ...frame.modifiers, ...frame.mediators, ...frame.predictors, ...(frame.characteristics ?? [])].flatMap(slotTexts),
+    ...(frame.subgroup ? [frame.subgroup.variable.text, frame.subgroup.variable.label_en] : [])];
   const comparator = frame.comparator ? [frame.comparator.text, ...(frame.comparator.levels ?? []), ...(frame.comparator.levels_normalized ?? []).flatMap((item) => [item.text, item.label_en])].filter((value): value is string => Boolean(value)) : [];
   const used = new Set<string>();
   for (const text of [...carried, ...comparator]) for (const id of find(text)) used.add(id);
@@ -68,7 +69,7 @@ const POPULATION_CATEGORIES = new Set(["diagnosis", "intervention", "medication"
  * conjunction. Returns the labels of the concepts found, longest names first and a name inside a longer found name dropped
  * ("diabetes" inside "type 2 diabetes"); undefined unless at least two remain, so a one-condition phrase is untouched.
  */
-export const populationConcepts = (concepts: readonly NamedConcept[], text: string): string[] | undefined => {
+export const populationConcepts = (concepts: readonly NamedConcept[], text: string, minimum = 2): string[] | undefined => {
   const haystack = ` ${normalize(text)} `; const compact = haystack.replaceAll(" ", "");
   const found: Array<{ label: string; name: string }> = [];
   for (const concept of concepts) {
@@ -79,5 +80,5 @@ export const populationConcepts = (concepts: readonly NamedConcept[], text: stri
   }
   const kept = found.filter((item) => !found.some((other) => other !== item && other.name.length > item.name.length && other.name.includes(item.name)));
   const labels = [...new Set(kept.map((item) => item.label))];
-  return labels.length >= 2 ? labels : undefined;
+  return labels.length >= minimum ? labels : undefined;
 };

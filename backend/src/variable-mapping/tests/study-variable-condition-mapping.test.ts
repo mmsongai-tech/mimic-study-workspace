@@ -15,9 +15,24 @@ test("maps every compound population leaf and preserves its condition identifier
     ] } },
   };
   const review = await service.assess(spec);
-  assert.deepEqual(searched, ["age. adults", "invasive mechanical ventilation. ventilated", "age", "invasive mechanical ventilation"]);
+  // The researcher's own words ("ventilated") are tried when the concept is not found, in case they name a stored mapping exactly.
+  assert.deepEqual(searched, ["age", "invasive mechanical ventilation. ventilated", "age", "ventilated", "invasive mechanical ventilation"]);
   assert.deepEqual(review.variables.map(({ condition_id }) => condition_id), ["population.adult", "population.ventilation"]);
   assert.equal(review.summary.unmapped, 2);
+});
+
+test("a measured cut-off in a population is searched by its own name and only a measured variable can meet it", async () => {
+  const searches: Array<{ term: string; expected?: string }> = [];
+  const diagnosis = { schema_version: "1.0.0" as const, mapping_id: "sepsis", concept_id: "sepsis", mapping_version: "1", labels: { en: "Sepsis" }, synonyms: [], category: "diagnosis" as const, value_type: "binary" as const, definition: { summary: "Sepsis", temporal_rule: "During encounter", value_rule: "Any code", missingness_rule: "No code" }, sources: [], status: "validated" as const, provenance: "curated_seed" as const, evidence: {}, created_at: "2026-09-14T00:00:00.000Z", updated_at: "2026-09-14T00:00:00.000Z" };
+  const candidate = { candidate_id: "candidate:sepsis", requested_term: "乳酸", normalized_term: "乳酸", role: "population" as const, mapping: diagnosis, match_basis: ["curated_seed" as const], confidence: "high" as const, requires_clinician_confirmation: false, explanation: "seed" };
+  const discovery = { search: async ({ term, expected_value_type }: { term: string; expected_value_type?: string }) => { searches.push({ term, ...(expected_value_type ? { expected: expected_value_type } : {}) }); return { schema_version: "1.0.0" as const, requested_term: term, status: "resolved" as const, candidates: [candidate] }; } };
+  const service = new StudyVariableMappingService({ discovery: discovery as never, mappings: {} as never, lifecycle: {} as never });
+  const review = await service.assess({ schema_version: "1.0.0", intent_family: "association", population: { description: "乳酸>2 mmol/L的脓毒症", criteria: { condition_id: "population.target", source_text: "乳酸>2 mmol/L的脓毒症", kind: "all", operands: [
+    { condition_id: "population.target.cutoff", source_text: "乳酸>2 mmol/L的脓毒症", kind: "numeric_comparison", concept: "乳酸", operator: "gt", value: 2, unit: "mmol/L" },
+  ] } } });
+  assert.deepEqual(searches[0], { term: "乳酸", expected: "continuous" });
+  assert.notEqual(review.variables[0]?.status, "resolved");
+  assert.equal(review.variables[0]?.candidates.length, 0);
 });
 
 test("keeps sibling condition text out of each compound outcome mapping search", async () => {
@@ -165,4 +180,18 @@ test("maps a description's characteristics by what they are, keeping their own c
   // An outcome-type concept (death) is searched as an outcome, a measurement as a baseline variable, so each category rule applies.
   assert.deepEqual([...new Set(searched.map(({ term, role }) => `${role}:${term}`))].filter((key) => !key.includes(".")), ["covariate:Creatinine", "outcome:In-hospital mortality"]);
   assert.deepEqual(review.variables.map(({ role, condition_id, requested_term }) => [role, condition_id, requested_term]), [["covariate", "characteristic.1", "Creatinine"], ["outcome", "characteristic.2", "In-hospital mortality"]]);
+});
+
+test("the researcher's own abbreviation that is exactly a stored mapping's name wins over the model's broader label", async () => {
+  const mapping = (id: string, label: string, synonyms: string[]) => ({ schema_version: "1.0.0" as const, mapping_id: id, concept_id: id, mapping_version: "1", labels: { en: label }, synonyms, category: "diagnosis" as const, value_type: "binary" as const, definition: { summary: label, temporal_rule: "x", aggregation: "any", value_rule: "x", missingness_rule: "x" }, sources: [], status: "validated" as const, provenance: "curated_seed" as const, evidence: {}, created_at: "", updated_at: "" });
+  const candidate = (record: ReturnType<typeof mapping>, requested: string) => ({ candidate_id: `c:${record.mapping_id}`, requested_term: requested, normalized_term: requested, role: "population" as const, mapping: record, match_basis: ["curated_seed" as const], confidence: "high" as const, requires_clinician_confirmation: false });
+  const ich = mapping("intracerebral_hemorrhage", "Intracerebral hemorrhage", ["ICH", "cerebral hemorrhage"]);
+  const broad = mapping("dictionary_ich", "Nontraumatic intracranial hemorrhage, unspecified", []);
+  const discovery = { search: async ({ term }: { term: string }) => term === "ICH"
+    ? { schema_version: "1.0.0" as const, requested_term: term, status: "resolved" as const, candidates: [candidate(ich, term)] }
+    : { schema_version: "1.0.0" as const, requested_term: term, status: "needs_confirmation" as const, candidates: [{ ...candidate(broad, term), requires_clinician_confirmation: true }] } };
+  const service = new StudyVariableMappingService({ discovery: discovery as never, mappings: {} as never, lifecycle: {} as never });
+  const review = await service.assess({ schema_version: "1.0.0", intent_family: "association", population: { description: "ICH patients", criteria: { condition_id: "population.target", source_text: "ICH", kind: "concept", concept: "Intracranial Hemorrhage", assertion: "present" } } });
+  assert.equal(review.variables[0]!.status, "resolved");
+  assert.equal(review.variables[0]!.candidates[0]!.mapping.mapping_id, "intracerebral_hemorrhage");
 });

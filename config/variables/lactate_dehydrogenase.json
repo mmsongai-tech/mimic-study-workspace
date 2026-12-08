@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.0.0",
+  "version": "1.0.1",
+  "status": "team_reviewed",
+  "author": "platform-team",
+  "definition_id": "lactate_dehydrogenase",
+  "kind": "lab_or_chart",
+  "labels": {
+    "en": "Lactate dehydrogenase",
+    "zh": "乳酸脱氢酶"
+  },
+  "synonyms": [
+    "lactate dehydrogenase",
+    "LDH",
+    "LD",
+    "乳酸脱氢酶（LDH）"
+  ],
+  "meaning": "Lactate dehydrogenase in blood (IU/L).",
+  "items": {
+    "table": "labevents",
+    "item_ids": [
+      50954
+    ],
+    "unit": "IU/L",
+    "valid_range": {
+      "min": 0,
+      "max": 50000
+    },
+    "aggregation": "first"
+  }
+}

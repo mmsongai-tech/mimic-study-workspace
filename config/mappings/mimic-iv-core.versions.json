@@ -1,0 +1,998 @@
+{
+ "mimic-iv.acute-kidney-injury-kdigo.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "b84cfe79781138fc905e43e74e29fde910387351e13ad8e87d9856fed6e2cdfd"
+ },
+ "mimic-iv.acute-kidney-injury.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "99bb6e2cb1cb06774ed95c2d0b3aab84dda8069d4d058976844eb78a16a7a463"
+ },
+ "mimic-iv.acute-pancreatitis.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "7a6115c53f94d1c095bf355e9e8febb90732f5568d210762cef76560c92d27e6"
+ },
+ "mimic-iv.age.v1": {
+  "mapping_version": "1.0.0",
+  "content_sha256": "21b773ca1ebb2d681788c2957e51d9ff9828767cf994239d868414a65a04517b"
+ },
+ "mimic-iv.aki-kdigo-stage.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "a9ae1b27f3266beabbf1db32f8a71c6796120677f15166fdf41f86b698356209"
+ },
+ "mimic-iv.albumin.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "16de1f48cfa11818eb3cce500120d59c1e074b7f9f3e6c1ddc83be050821794b"
+ },
+ "mimic-iv.all-cause-death.v1": {
+  "mapping_version": "1.0.0",
+  "content_sha256": "ba5519b334def69a8f3a251c47093f77b07dad912d634f2c139d2917cf8bd5fa"
+ },
+ "mimic-iv.anemia.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "8761f592daa6f10a5e4c16f2499b8ac2baa309d47c09d7df5437929b94f483e7"
+ },
+ "mimic-iv.ards.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "55e84f0859d5c45695ae0101a5e2b4f9b56800bb5d0e3445c3dfe9f640876946"
+ },
+ "mimic-iv.arrhythmia.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "f02a4a08674599186cf6741dd3ff9dbafb32060ad52d74d2c20c1616386c8200"
+ },
+ "mimic-iv.atrial-fibrillation.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "38b652311f4676c0629e3b243e43eba76744c6a286ab625c419259f41599259b"
+ },
+ "mimic-iv.benign-prostatic-hyperplasia.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "42b4f378aa294dc079e8bfe32c3b82b894a38e3847dda8f6e1152367b5319735"
+ },
+ "mimic-iv.bilirubin.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "43ccad1fd7de24c9b2e04591c62826ce13668b77f472efaeeb602a527f119ce2"
+ },
+ "mimic-iv.bun.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "26e0c0e8c403af2661a504be525a6e4647084016230f96816c1e3abfb3cfdf63"
+ },
+ "mimic-iv.charlson-comorbidity-index.v1": {
+  "mapping_version": "1.0.0",
+  "content_sha256": "dc0d2ca44bd56d09ef62a8f5296d6cc15e2709576116fb7202dcc05e09e7d503"
+ },
+ "mimic-iv.chronic-kidney-disease.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "76af48b289479d1fa64d0d9a3eb66be80f114fdd863609d4488b889a12fd2fbb"
+ },
+ "mimic-iv.cirrhosis.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "37fc792bb85d17879fc2b0bab8535164439f464ee2374133f606148bf3f71d60"
+ },
+ "mimic-iv.copd.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "57b178476294627e3eaaa49d2134d4875cf18b963154cd64494350ce006cb746"
+ },
+ "mimic-iv.coronary-heart-disease.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "83bab6accfc19f9aebb20818e3fb9cda128f3c048f26c7a16a184c6fe558f974"
+ },
+ "mimic-iv.creatinine.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "6626b70ade58ba54bcb2cd92858994cd966619a69cd586517872e1c4b1af2ef7"
+ },
+ "mimic-iv.crrt.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "59a45d20393c0dbd5e81aa276a8ce9117e82724334f145b2efa085435330e168"
+ },
+ "mimic-iv.delirium.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "71747688a2aaaca6caa35d45031f9f45f987e24c1bfb7ac54d53526e0d6287a4"
+ },
+ "mimic-iv.dementia.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "8c9d6d647e216e68c386f9dab751deb419975bf5be35363fa1c83cf9cc8fb15c"
+ },
+ "mimic-iv.diabetes-mellitus.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "00925a3b9ff0261d23b3959b1592d6a3b8499a6c7904d456896dcd7bdc39e430"
+ },
+ "mimic-iv.diabetic-ketoacidosis.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "ecafb0707d29fa667651c255143ffc9bcac3cfa123e472c76ff58a96b8ac6cf5"
+ },
+ "mimic-iv.diastolic-blood-pressure.v1": {
+  "mapping_version": "1.2.0",
+  "content_sha256": "44c5f2a84faff8bc8d49fac4204b4dd0fd032b9e7ff682de17c10b56ddd17d1c"
+ },
+ "mimic-iv.discharged-alive.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "2312151635a7c09f8a19a16c420c92ec2b7d344957d79fe0fe206bdcfc87a370"
+ },
+ "mimic-iv.egfr.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "988b876fe437d57cb6767a865bf7b8d692cdd3bdab0e6b18025fe2ba72148a41"
+ },
+ "mimic-iv.emergency-admission.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "4379db2b88cd300a9faf729d58c694e84a64eed7de76ea2ac832e4774554d0e8"
+ },
+ "mimic-iv.end-stage-kidney-disease.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "91a2c9644d1f48be0dd3590c593bd484286ac35b112f0e3778a57828615144ab"
+ },
+ "mimic-iv.glucose-variability.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "154dd5be919490c8cc96b2d60e48799a5e9d55b5555bc0d907172c9f8cadf0e9"
+ },
+ "mimic-iv.glucose.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "c50a6b78ca6785513a6a4d985210ff08796c13845f7b515f0a49d49fb079c81f"
+ },
+ "mimic-iv.hdl-cholesterol.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "3aea6338f0430f78898a32ac5cfd0ace4a36129035bd4026e4b21260d77fac1b"
+ },
+ "mimic-iv.heart-disease.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "8f2efece69a6452dcecea34799f701d77a345169985d891d431b1710d1510771"
+ },
+ "mimic-iv.heart-failure-preserved-ef.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "0286430713febfc2043ffde6377d273f5c5c6f075ac9d1a0df86a456d7189e96"
+ },
+ "mimic-iv.heart-failure-reduced-ef.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "972f1cef681e2256aa87aad936b9b2003bc6277649803e1a6b4eac68ac3f5261"
+ },
+ "mimic-iv.heart-failure.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "32aa1ac3cedfbb93467acd6672db29e2380405538704b0e5490f76256fa7e113"
+ },
+ "mimic-iv.heart-rate-variability.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "516a13063171245855acdfe1014e5f8229c576db058e7046d2d78605b526eebf"
+ },
+ "mimic-iv.heart-rate.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "72c8fc8391728dead9c0522fc613a7babb08087798ae7a0a07301ebfa9da2d40"
+ },
+ "mimic-iv.hemoglobin.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "ffad704ec75a943f348f72030ca15b1e11eda76f0a1d10cf9f84a7a17ab20d1c"
+ },
+ "mimic-iv.history-of-acute-kidney-injury.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "607b49e0963a4a8853500b842aae00f3896c355c3ea74a780febfdf5b847d371"
+ },
+ "mimic-iv.history-of-acute-pancreatitis.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "a0b0e3bc0841297a3edc33572532150eb8cf81d53f38f8e128cedbe36cf0664c"
+ },
+ "mimic-iv.history-of-anemia.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "058ddcc595bf54d345037aa967a1980a98b9eb1ba8c85fc348d0fcc3a83b42a3"
+ },
+ "mimic-iv.history-of-ards.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "d1af05ad8303ce9a2a4f24c8b3a942dfa697e8a69dabddfff405f4712123af91"
+ },
+ "mimic-iv.history-of-arrhythmia.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "bc16c2998d247ee843d5efbcd3546f4515959421f42c5cbb3473e5eab8068e48"
+ },
+ "mimic-iv.history-of-atrial-fibrillation.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "5be4aced9c3b7a6ae118d2c67225e2495983cf5d6d0c3d6b88e92574e928aca2"
+ },
+ "mimic-iv.history-of-benign-prostatic-hyperplasia.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "0d02da3590df06cf8a3b1f01622eb33349ed888c4514e074b1c17465caa4ac65"
+ },
+ "mimic-iv.history-of-chronic-kidney-disease.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "7b310f80c6f7976fb9bcbf85bb31f5728f5fd2644410de57fb2e9a06f1c9b143"
+ },
+ "mimic-iv.history-of-cirrhosis.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "cf3f2841a28bdb8248ae728bed6d3d9516c35cd3787efd8469373549cd8feb28"
+ },
+ "mimic-iv.history-of-copd.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "6fd043971cce02107bdc256db4dd526b6c56f4154ac231a29339677ff3a674f1"
+ },
+ "mimic-iv.history-of-coronary-heart-disease.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "c11b4252e65f721696b17d2656beb311b84f048a2ca16fbac969413bf47af2aa"
+ },
+ "mimic-iv.history-of-dementia.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "e242d79d9aefce5bef72a81ece5ef7b1911fccb018ef65cad0516cf8464578c2"
+ },
+ "mimic-iv.history-of-diabetes-mellitus.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "ef30a9954b5ff79799404da4aeffff94c936648e9a683075b10fdb0ebf41eff3"
+ },
+ "mimic-iv.history-of-diabetic-ketoacidosis.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "a0736bb831849b0cc159745d9b94ac4986f464161ac7dded95051fec1df9c5a4"
+ },
+ "mimic-iv.history-of-end-stage-kidney-disease.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "f54a0d0b670a3e4fe6bacfc2d1d6d8dcc53bc5736ecfa2131db60a073448c090"
+ },
+ "mimic-iv.history-of-heart-disease.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "d389568ce766b700145c1a155519e5ee56449444d2030959dbac5a4867e8ce98"
+ },
+ "mimic-iv.history-of-heart-failure-preserved-ef.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "6eef978bfcdc605134c31d1352b91aed9163a31fb6d5f58fcfeecb9e657bc456"
+ },
+ "mimic-iv.history-of-heart-failure-reduced-ef.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "80a66833d0e7f68fd9bbdf695186e7c8c9af04c9f97c78d85a9a1498e3c412bc"
+ },
+ "mimic-iv.history-of-heart-failure.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "07d45a2624559dedcce516d2e64124602f456d2e45bbe9f5d423188afe60aba2"
+ },
+ "mimic-iv.history-of-hyperkalemia.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "ebc0bc95a23ea18ea3e23729b54e0365b056989cfa7a59b0b8848a634c2ccd83"
+ },
+ "mimic-iv.history-of-hypernatremia.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "dc0cdc7eb783d3d1398fd9736f121c85ec93a82db89361be3c5acf0a417f0e41"
+ },
+ "mimic-iv.history-of-hypertension.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "d14c17e047d88e0aa15338a3bd8dd6e04bdee94f342e6f32c9c7609cbb8122f9"
+ },
+ "mimic-iv.history-of-hypoglycemia.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "26b2650dcb2b153443877914b27ab658d0e55941f60d068364a58667c46e4d8f"
+ },
+ "mimic-iv.history-of-hypokalemia.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "a07269ca6265a898cca3b62429c8b66762790e8bf30637a59edf342a012812af"
+ },
+ "mimic-iv.history-of-hyponatremia.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "3fa0aa489e63242fa358be925a2eb2eb91fb780d8295fd4ffe3e84e493826cbd"
+ },
+ "mimic-iv.history-of-intracerebral-hemorrhage.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "b729c1a069c51ebef18f9d157d79c60f7dab79da06c3f803fc27d32cac0a1c29"
+ },
+ "mimic-iv.history-of-lung-cancer.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "1208d41b35de30797823b00b0868c66c056d0da812c87dcbd7d81356ef7b9cbe"
+ },
+ "mimic-iv.history-of-myocardial-infarction.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "1b152963fed8d5236ace3648700041efcdeb97a43561a218f56c2baeecca0859"
+ },
+ "mimic-iv.history-of-obesity.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "cfb8b14e1345756e2d461e52577ee7cef8d39fbde6a49d124fa06c731fdf8b55"
+ },
+ "mimic-iv.history-of-pneumonia.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "dbd838f705a26a490d5973da1bbaf0a37ab48756fd0937302d0d39de87d3d09f"
+ },
+ "mimic-iv.history-of-sepsis.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "140b4f49c954149b588d39807e2788b0a85c7f1bc7f3f729d2b093016bda08bf"
+ },
+ "mimic-iv.history-of-septic-shock.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "3f5bd779ce9ef913d5b7d16457d21922a3cc6aee82bd94978a3dc2bd19e25455"
+ },
+ "mimic-iv.history-of-smoking.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "83f5a8c6eb9fd14542b2989bf9d1edb9a879a5c0528e4ba1b26184e831a31921"
+ },
+ "mimic-iv.history-of-stroke.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "4d6ed59e55892c057cba5cb11ebf1910e88420cdef6c39f3899393e79adabc3a"
+ },
+ "mimic-iv.history-of-transient-ischemic-attack.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "e3488681cb024a3bd5bb89d1bfaac17eb48b3ddfa011e40d62716fd133e428b0"
+ },
+ "mimic-iv.hospital-length-of-stay.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "fffeb1c29bd1cbdc4fdfcf977a0f43ad33bd0d5bf02dd1b24fc329ac7b5e9e5c"
+ },
+ "mimic-iv.hospitalized-patient.v1": {
+  "mapping_version": "1.3.0",
+  "content_sha256": "4fed50e95f6f448c255d6770253c09a9a0715c4ef352d2e0cba3bc6029bfecc3"
+ },
+ "mimic-iv.hydrocortisone-systemic.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "837114c482a4cb008ca1247fce280d748e3182d1e87f7e1ce3b8b7e5a5173f06"
+ },
+ "mimic-iv.hyperkalemia.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "bc88db1d22be14c571e24116db3b99cbc970c674db0c598c5a36bdc4497d0c4e"
+ },
+ "mimic-iv.hypernatremia.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "93e946b446c8cc5e60cc59b5ebce79561adfd038ec7226e8810470ff1a8062d6"
+ },
+ "mimic-iv.hypertension.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "c53f4d8128fa0163174119269ab12d28b848d8297c02619d0e0ec760b9dd785f"
+ },
+ "mimic-iv.hypoglycemia.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "5ab886571e39d58a38fe186d8b38efdbc2befe8b9e3729f6e6e3689979aa0abd"
+ },
+ "mimic-iv.hypokalemia.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "334aa3fed2ecc89f3a68705046702ed5c3e32ecb97c586f569fdc9e6f95cff56"
+ },
+ "mimic-iv.hyponatremia.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "5609931224c34aaf494b3792233093c9436bccd27580acabb390779bfdb1c799"
+ },
+ "mimic-iv.icu-iv-opioid-morphine-equivalents.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "689e213fba7d06e7b4c0922575eef2e76a45e24500877f6a20397c87ae9593e1"
+ },
+ "mimic-iv.icu-length-of-stay.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "845540beebe354b00c0ffc4d8cbc4596eae1db4dbe95aafd76ac7fa6934aac6a"
+ },
+ "mimic-iv.icu-stay.v1": {
+  "mapping_version": "1.2.0",
+  "content_sha256": "b08c8fc6b8cd99366813bb6181b3ece2b681b8dfc1e714c2a311a9955972f228"
+ },
+ "mimic-iv.in-hospital-mortality.v1": {
+  "mapping_version": "1.3.0",
+  "content_sha256": "4d35b3695c6fb8d7df7c77e24ff041ccc7a22bcc2c47e64cd86e74542b321e77"
+ },
+ "mimic-iv.intracerebral-hemorrhage.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "de17a079bf717cb8ff229496dc503ff290278665ca84bd2c5c06cc50e6a30dfa"
+ },
+ "mimic-iv.invasive-ventilation-hours.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "2b8764e51904da59dc18246a1b635c9355bcc85bd78561dde88f1673fb27212d"
+ },
+ "mimic-iv.invasive-ventilation.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "f06b5912efa17d623897e7b91e56ba0f7ae20c3a83d6caf8d4b252c39244bc35"
+ },
+ "mimic-iv.kidney-replacement-hours.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "91f5afc7f97303a89acc0edfa109dc87c2dd42a8abb1366389e912a4eb595d7a"
+ },
+ "mimic-iv.lactate.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "0451dd0919fefe55bf24bbea8de9fa884a0ecf68f8b53fd2ce8022d6eff7e768"
+ },
+ "mimic-iv.ldl-cholesterol.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "59ececc3b11be143e6e66c4cdcdc00259697fa0e5bc20786576a888fb5aad110"
+ },
+ "mimic-iv.lung-cancer.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "b0350e9d25f159aa0c041234671f770f2457838ee9b5c8140e49d2f6f8da712d"
+ },
+ "mimic-iv.map-variability.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "f7682d053cd205c4fbe4bf98f285f553fa99b5b0eb01654ad741a8710476ae5a"
+ },
+ "mimic-iv.mean-arterial-pressure.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "ac7fe94b37c4b5c90532c7e531aa7c21c7fc02a70fc0f09e2ea8d072271881d1"
+ },
+ "mimic-iv.myocardial-infarction.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "e69681722b6b8d66ed9ebfb5f92a63c968f5826f37a81a2daaa6ad522ec6fda9"
+ },
+ "mimic-iv.noninvasive-ventilation.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "9d1481b4bdf32c7113431f1832dc83e8aa45bada2453ac8588223a810c5a462b"
+ },
+ "mimic-iv.norepinephrine.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "c17f8383ba50a680bdd058aadcddfa11eceb2be61c4b6cfdcd9d408502d4329e"
+ },
+ "mimic-iv.oasis-score.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "eb1ce213af65023ef0d7d1ef3ef78168ff2073089d3c451e1139c2c32420e2c9"
+ },
+ "mimic-iv.obesity.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "5e7fabf23a5d53a751729efdcbf21eff1595f201f020fb368ea8db18cdf26f22"
+ },
+ "mimic-iv.pain-score.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "830515bd54da10a42794de825cbcc64f7f6be4025861e333732f95a052a2ed30"
+ },
+ "mimic-iv.platelets.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "ef6236bd2f59412bdc5f73496ee6c3ed3bf5e1b182707c2a23c8ae68a925b7b1"
+ },
+ "mimic-iv.pneumonia.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "0374ae891604d75073df139f23cbe551b745345931823c87094ab173645eb23c"
+ },
+ "mimic-iv.potassium.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "67ab66723f45831797ee1499fa41f6317571bdafe4ef1758f0f825d262574ff2"
+ },
+ "mimic-iv.propofol-rate.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "ae355984dd53e2d4eef98d2402de0fb6e6da7be6a113e20f46b03a71a6f66706"
+ },
+ "mimic-iv.propofol.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "f11817d98c88d784062a2b0e980cba727fe9fdc265f90c92235af0f925577d16"
+ },
+ "mimic-iv.race-ethnicity.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "6d9f7e1371b3eb3c5e1ca2e2f0ea08a960d0924dae4483906cf3b3e8c34693e1"
+ },
+ "mimic-iv.rdw.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "868ee5f606b0f4fb2726b0ffa0fb814668f0947b7b778a56b341d342cfc1d98d"
+ },
+ "mimic-iv.readmission-any-30d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "19fc022ec6fb20bad01cce71af0d69c00763edc8871c61f1dde1c8ecaef158c5"
+ },
+ "mimic-iv.readmission-any-365d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "42174c0592e8b66d62f4933f51fd0b962bc6a08d7de38d6bbf4628c0403303d5"
+ },
+ "mimic-iv.readmission-any-90d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "d7e71ad2ae199f2ad8a138252b5c10e438bf2c84a15fde19162abdb27805a68e"
+ },
+ "mimic-iv.readmission-for-acute-kidney-injury-30d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "d322dc86e8ed4f49d9b21015ad1759dd03b1e512a2d7ac0605afb3bcb2bdf887"
+ },
+ "mimic-iv.readmission-for-acute-kidney-injury-365d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "b12ef65cb0064a40b0091346577025d5024c8b8c9144f1eee209e11425e09613"
+ },
+ "mimic-iv.readmission-for-acute-kidney-injury-90d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "3a2564508f59af43e9ed64d8a4d21cf37e15bf577b70636b3b5a8398a7ff9d1a"
+ },
+ "mimic-iv.readmission-for-acute-pancreatitis-30d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "68ac8efe870f655bcb8e56ec1205fe88b0f1125258a6095a272fbf183a51f268"
+ },
+ "mimic-iv.readmission-for-acute-pancreatitis-365d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "607b20293c801312a8ff82b5e6d68496b9cc17d382ded8e6f050bb940578c48d"
+ },
+ "mimic-iv.readmission-for-acute-pancreatitis-90d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "ca566e8d1155b1db1a763a01685b23b318485f39fac8aa425958cb32e3bdd9a4"
+ },
+ "mimic-iv.readmission-for-anemia-30d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "e86026697f69206e66665beb2b60e65071f5474061035307ec344f0a5358b7cd"
+ },
+ "mimic-iv.readmission-for-anemia-365d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "901077aac9f688640953b9fb8bc0c060888a9f105e9c76695fab74a49f7a153c"
+ },
+ "mimic-iv.readmission-for-anemia-90d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "846111bc4fc6097e55a1cf2b84084c42a224aee096c0d5a258f7100abd9aa8cb"
+ },
+ "mimic-iv.readmission-for-ards-30d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "18b420d9fa31af276a025eb982443316a966a9da0a7dd9941cb81d52fc6d5f24"
+ },
+ "mimic-iv.readmission-for-ards-365d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "04b7be1a47165bfced050b5b001f50fcc1cca0d297b99b04d827ea66fd2e2376"
+ },
+ "mimic-iv.readmission-for-ards-90d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "6306cbbf554588220f1db13d9670195b21f174ffcf713d8d4480043698373ef1"
+ },
+ "mimic-iv.readmission-for-arrhythmia-30d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "2fdb68a85aeb58591abea9686399bdc1b0be66eec243eef71fdfde58fb0a3519"
+ },
+ "mimic-iv.readmission-for-arrhythmia-365d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "d497a51e78db826c2fb8173a0710f5f7919e0a67e958fcfe737190d8afd164c1"
+ },
+ "mimic-iv.readmission-for-arrhythmia-90d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "f35e4e7ece60d82101ae7e8db51f92035c6261c9639ce32887c453c22c730b4e"
+ },
+ "mimic-iv.readmission-for-atrial-fibrillation-30d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "5f7a66bbe1735fbbead7bc5d286a2691c6bbe6996a069ae52ba74d1b149edafd"
+ },
+ "mimic-iv.readmission-for-atrial-fibrillation-365d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "0a0ea1d7527692766bcf9b4ec0a0e1ccc6d7aebb2f5fd3d2cbd35083db4773e0"
+ },
+ "mimic-iv.readmission-for-atrial-fibrillation-90d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "370c1a522ce7ca566bd93ea209a95643590c5158c623518d3a74add81faa7204"
+ },
+ "mimic-iv.readmission-for-benign-prostatic-hyperplasia-30d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "7b8446a22508b6401535ee9dbf0e016416745219ccc0cef229e9f55702da941f"
+ },
+ "mimic-iv.readmission-for-benign-prostatic-hyperplasia-365d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "aa5b3846838a09f26f4dceda18843d14190d1ee3afb35320d81feb825c5579f6"
+ },
+ "mimic-iv.readmission-for-benign-prostatic-hyperplasia-90d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "3ac6dd34c53ef248f2188e0b22669c14d192fc0804746dad6a837f5cd0f03334"
+ },
+ "mimic-iv.readmission-for-chronic-kidney-disease-30d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "223ac647c274babd09c5fe1beb4d13a79b06cd8606238a77861fd49cf8b1afb4"
+ },
+ "mimic-iv.readmission-for-chronic-kidney-disease-365d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "a35242bd202cfe54d756a8c5e762774e5710e61c2fde1723930bdc506d40581d"
+ },
+ "mimic-iv.readmission-for-chronic-kidney-disease-90d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "bf12114ea57771600617fffa4564986fe4cb4025d539b4135b8d2431fd6341b1"
+ },
+ "mimic-iv.readmission-for-cirrhosis-30d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "ccf7cdcadae483055677c0c11d699428684aa1f60391748b68be39a24fb18dcd"
+ },
+ "mimic-iv.readmission-for-cirrhosis-365d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "4aed70335ceb4b5188062203c544552c4d0f6749b59acc6a42cf13a1b17f0de6"
+ },
+ "mimic-iv.readmission-for-cirrhosis-90d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "ee141b20a61d3111cdeea16a885f31a5484df04ebccd707d0be7a9cbd51ef102"
+ },
+ "mimic-iv.readmission-for-copd-30d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "75ec608e9ec56a37b4f41f322b84e89978e424e84f505c739501b0a61a959654"
+ },
+ "mimic-iv.readmission-for-copd-365d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "1297a051629df30cc44a9253b1d11b2c2f8f6ad8c83fbb662171328037cc2b41"
+ },
+ "mimic-iv.readmission-for-copd-90d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "03e8fffd4d8a1de31f99cdeab0dffa731431a4f66d7119cda2e63f98f4a7892b"
+ },
+ "mimic-iv.readmission-for-coronary-heart-disease-30d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "bb14d40307e09bc24ea76ffd6d30be25d8930911ced4b9a7c55b4f07cdae60f3"
+ },
+ "mimic-iv.readmission-for-coronary-heart-disease-365d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "3ff61b92853614e428670b5c122c109dba8df267e27806a9a0376ac53a31d723"
+ },
+ "mimic-iv.readmission-for-coronary-heart-disease-90d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "6afa6c523039c2c8156ff584be4bb8a4797eb39c21c9d1551bdd42cd31f44f82"
+ },
+ "mimic-iv.readmission-for-dementia-30d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "d635f26371a1c7453377ec24738a164d58348462af1266d075b247c31dec618a"
+ },
+ "mimic-iv.readmission-for-dementia-365d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "df2d5b087d43477587557329fc190fa1eb625116860fa484067cb897600680fe"
+ },
+ "mimic-iv.readmission-for-dementia-90d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "030c8ba9c2c15976971ba0ddc441268fa61ff8fa251fdc030a01efbcbea28f20"
+ },
+ "mimic-iv.readmission-for-diabetes-mellitus-30d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "7ac52d491ba6dadd62f452c7434fc4fefc5b8132ceba6aec0bf861d57d32d7cf"
+ },
+ "mimic-iv.readmission-for-diabetes-mellitus-365d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "d524bd2551d60a4eae45266817a693775c8f70168a67f3cd7f740eed835d419f"
+ },
+ "mimic-iv.readmission-for-diabetes-mellitus-90d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "ddb4b4b59090a88ff75e036353b865ac9db9ce211701fa94cdd669c77789fb2f"
+ },
+ "mimic-iv.readmission-for-diabetic-ketoacidosis-30d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "45078cf8f60bdfe40bd4bf592506906f18c1abb564a56eece0876ec3980c733f"
+ },
+ "mimic-iv.readmission-for-diabetic-ketoacidosis-365d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "73f47a8b348281d9e25755ee43b3c7026b11c1a3f8404a96dba2ec9e53c4ae60"
+ },
+ "mimic-iv.readmission-for-diabetic-ketoacidosis-90d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "4943e15a2d156d39d4ecc63e8f70bee33fb7e8ec67b8ccedfb748580f4112631"
+ },
+ "mimic-iv.readmission-for-end-stage-kidney-disease-30d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "200c82ad85675fd6ad3da13dda6de9a6e4f5019d43616cb4697413b88f8c55a3"
+ },
+ "mimic-iv.readmission-for-end-stage-kidney-disease-365d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "39b90c589fc35bf1bfafd094ab0961a1db6684c6127ac85b5a3a4e08a1de9454"
+ },
+ "mimic-iv.readmission-for-end-stage-kidney-disease-90d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "0d207f9b575bd488b01ab723e78d457ff259bd6e43486b0a266e55c8a193ab12"
+ },
+ "mimic-iv.readmission-for-heart-disease-30d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "a51bdeda1672574b44158dae24f620f0bf3e0b4e643e1fdfbd3c25cfda85bd01"
+ },
+ "mimic-iv.readmission-for-heart-disease-365d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "6598c89de296b953d7d2f7aec490ed78133029fd5bb77b97039bb3fa0263cb77"
+ },
+ "mimic-iv.readmission-for-heart-disease-90d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "1f9a193e80c299a675b5f41adb50f5a53f1871184d9116113d9f408923d1f1a8"
+ },
+ "mimic-iv.readmission-for-heart-failure-30d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "8cd059cb8a3291d97688220acc6b86833ca27a4748f2250e262c12676fc6f7d8"
+ },
+ "mimic-iv.readmission-for-heart-failure-365d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "29c5f4b1a5f8b1f022a09805756e6c44585b7a37a22083b673d857433f3ea5c6"
+ },
+ "mimic-iv.readmission-for-heart-failure-90d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "e2b29eed27c1f2922e4fc631a2a305d93a6ac2f777ae422fdc0cd79f2fe378d9"
+ },
+ "mimic-iv.readmission-for-heart-failure-preserved-ef-30d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "07d84032ac3cf6a1ff496e82fff0d70798e1c0ef51f8128c4613630c0a6c88fe"
+ },
+ "mimic-iv.readmission-for-heart-failure-preserved-ef-365d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "a8366437c8e21e911ee858ba0ea6d93eacce12ecff3cd3f2b28899b875fa20c7"
+ },
+ "mimic-iv.readmission-for-heart-failure-preserved-ef-90d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "b3ded0eaf1f7fee75b29a3d77e68cd8f2e027cb3b7baef6a9b64a77025611626"
+ },
+ "mimic-iv.readmission-for-heart-failure-reduced-ef-30d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "61bf93b16e81609f8253ff61617034ebcc398db3df3b102c613c3ba116761582"
+ },
+ "mimic-iv.readmission-for-heart-failure-reduced-ef-365d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "9855930f58e582f2f41e3e52768f8f4bfb6a52c15f34849adf437b233e81f798"
+ },
+ "mimic-iv.readmission-for-heart-failure-reduced-ef-90d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "894f0cfa214e7213bfecd795e8a68061fcf2324dd90c258101e031a7eca2d219"
+ },
+ "mimic-iv.readmission-for-hyperkalemia-30d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "e4d1742738d76cfbdd84ee81223964b82d6559e4874bd1fe5141f495c82f6cbd"
+ },
+ "mimic-iv.readmission-for-hyperkalemia-365d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "accb6044d981abdac61acb70a295ce6f5fbe3f7bd9d6a9c3b71298e722976a0a"
+ },
+ "mimic-iv.readmission-for-hyperkalemia-90d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "76817539ca03306140177e3bee5bd42ea45ad9d8de6231a0eb420aafe52e5c9f"
+ },
+ "mimic-iv.readmission-for-hypernatremia-30d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "eabdc32cd20b2d2b9d64416ec7b19a2c18f785c53ded4f8021a4e3511db3817e"
+ },
+ "mimic-iv.readmission-for-hypernatremia-365d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "aa42df347b54960b4d099c78c7ffb54350bd1f4bd462bcb0dc2002245080b5de"
+ },
+ "mimic-iv.readmission-for-hypernatremia-90d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "7762aedd65ebe4fa7652f7700f5b541427f92721fb1530adabefe4b61b2f20e3"
+ },
+ "mimic-iv.readmission-for-hypertension-30d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "5084ecff0c84414050fd2ac51dea0df9122fd97c876fb099e483cfa5b39f1013"
+ },
+ "mimic-iv.readmission-for-hypertension-365d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "d65fab3effd31a4ff97ac926942a10bc5a02ce048e9126de62c527363cce264b"
+ },
+ "mimic-iv.readmission-for-hypertension-90d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "2ff6802baae74de1370e795f964aad85adb86efd10715e7d786d089abae03f0e"
+ },
+ "mimic-iv.readmission-for-hypoglycemia-30d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "a060120a1d0995822853b789903e72f56f8387da576f9070566e57cc786873c1"
+ },
+ "mimic-iv.readmission-for-hypoglycemia-365d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "1f623f53bc270dfa112dbd5e47e41b467a9eb7e2099384d08d950adbd36f9646"
+ },
+ "mimic-iv.readmission-for-hypoglycemia-90d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "58da7cb89b8b9714f8d6f32e3d8844f22b4a14ed7b70a244b44ff2ce71e3ad1a"
+ },
+ "mimic-iv.readmission-for-hypokalemia-30d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "94555872c10a61c446cde87be34ed050bc7247ce613826a4f49544ae8c184114"
+ },
+ "mimic-iv.readmission-for-hypokalemia-365d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "f36c14ceb626897951eb0698011513543bda11097779a8de7f0f04509832139e"
+ },
+ "mimic-iv.readmission-for-hypokalemia-90d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "7d88db61df33f5928cbe15e378f767fd88629af3eb46d2e87162ec9b458a0d78"
+ },
+ "mimic-iv.readmission-for-hyponatremia-30d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "95b08af6898d8e2422b483e2e77e4ca99f505466b086c07425d8afc5245645d9"
+ },
+ "mimic-iv.readmission-for-hyponatremia-365d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "452f4fcf52507ee25a7036bdf1baf297bd149e2e67cdacb985b93ff8b18a5e2d"
+ },
+ "mimic-iv.readmission-for-hyponatremia-90d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "20dca50a5322f81a975a8e555673a1f9302ca894ef3097b91f14570d160c3a0b"
+ },
+ "mimic-iv.readmission-for-intracerebral-hemorrhage-30d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "17f3142d23897232e1dc44a0346bcd769488a48a6dfc1359a1e4e5c12d32a057"
+ },
+ "mimic-iv.readmission-for-intracerebral-hemorrhage-365d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "1bbbb15a37ff54c49747e97c2a6ad65c8774f4069f5c9127fdc161363939c2a3"
+ },
+ "mimic-iv.readmission-for-intracerebral-hemorrhage-90d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "73d733374087abb782c0896d65d1503461d6de7f93f6112683f4690518ee2e3a"
+ },
+ "mimic-iv.readmission-for-lung-cancer-30d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "23982eb1623293c20d5db7ce0c6fa8703d10fed98ace8c6727d7b13f40d3ff4c"
+ },
+ "mimic-iv.readmission-for-lung-cancer-365d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "b4cd8aac2d01ecf18ebc573078ca79005131a3b412877f7dced70578dd5770b5"
+ },
+ "mimic-iv.readmission-for-lung-cancer-90d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "6b9dbb4486fc232d041c2fe8efa87c70b10de10fa1a589c50bc8433da84e14cc"
+ },
+ "mimic-iv.readmission-for-myocardial-infarction-30d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "53d54471496d1786c3c8a42eeff18a46ea41d2c6ad682f196746a3c6db0f0707"
+ },
+ "mimic-iv.readmission-for-myocardial-infarction-365d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "9e1a97cc08c3e2b466502f73e0e4dac8ea69350834278c2af14f82ebd21e432a"
+ },
+ "mimic-iv.readmission-for-myocardial-infarction-90d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "9f49986893b02448cb6bcc95945ae2378fc1692be64b42fdca1384df42ec093d"
+ },
+ "mimic-iv.readmission-for-obesity-30d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "6fdb1a4781807edd1a262490cb7391fec91148f797a6ed6fdee4cdcc22d9da52"
+ },
+ "mimic-iv.readmission-for-obesity-365d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "6e176eafd6ad6136e724b7fbafb7aa4093f7e43d663c70500f79d4cf026d596e"
+ },
+ "mimic-iv.readmission-for-obesity-90d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "39a4c3273d7a339a57ebcb0c1a376e3c4f94f415b0d58e253c3da677caab4aff"
+ },
+ "mimic-iv.readmission-for-pneumonia-30d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "7688ec201abfbc6011e51e9b89d4071ae5aab1f169da036e3313b3961408f79d"
+ },
+ "mimic-iv.readmission-for-pneumonia-365d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "321ef8a796201c39d52ac638b32bd6bf719b2b12ed12485946872ff9b78abfd3"
+ },
+ "mimic-iv.readmission-for-pneumonia-90d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "c75097253df29a9bedb4a4b39f3c5fd29d62da5bc39205fc2690c173c54ce600"
+ },
+ "mimic-iv.readmission-for-sepsis-30d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "d4cc785d400d0a170d8d85c651fceca7a8db1e77b783dd82352868d3ec05f1eb"
+ },
+ "mimic-iv.readmission-for-sepsis-365d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "23f7e60820482465f05504104551c08019af0ef7363022a54d14ed42d40f8ca1"
+ },
+ "mimic-iv.readmission-for-sepsis-90d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "f48b8174077312338bdda28c8c4c37f05e63e50ab2e761a8281de51f7a22d170"
+ },
+ "mimic-iv.readmission-for-septic-shock-30d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "80e045d78f3c40114cf4130dde380b1acf90a9cea08fe91c4b40803a4b848192"
+ },
+ "mimic-iv.readmission-for-septic-shock-365d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "24913a54211dbd395a5f5c25aa0ff0e8bbf71d34fc694e71aa051817b1bcd679"
+ },
+ "mimic-iv.readmission-for-septic-shock-90d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "ee55511babb4bdffb2d745107c3a4eb6ab235c8422fa73922b11b69d6d2cd6d5"
+ },
+ "mimic-iv.readmission-for-smoking-30d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "9bcf5a5ee892089c32ea860c54d43b1a1ed3b61d50bd1608472dde27d9232e1e"
+ },
+ "mimic-iv.readmission-for-smoking-365d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "5f8b890b8ec0b6a630ecf9773000e8f1f1067e25fabf23cf7f8b3891efcc0102"
+ },
+ "mimic-iv.readmission-for-smoking-90d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "e30ce4ae15c60b8c4a8c8fac13ebf8f63c9234ea576feca6adda8e8b6d2e6949"
+ },
+ "mimic-iv.readmission-for-stroke-30d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "7c02b34e893a5e51c535b74575c713101dc48338b0a598e86a3e8ba49a88f5c8"
+ },
+ "mimic-iv.readmission-for-stroke-365d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "f0eb36e58d785d4cf422856d9af896e7ba80641407f562f6a2064c43ea66116d"
+ },
+ "mimic-iv.readmission-for-stroke-90d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "914dc92494b38a38b18aaf8a03f50e664a012da0c0948f9cfb1152e3d7222572"
+ },
+ "mimic-iv.readmission-for-transient-ischemic-attack-30d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "3e42dec1d32aa8991c60dbf49ba396d4228cec1f75d2604ed3a704c0a243edfc"
+ },
+ "mimic-iv.readmission-for-transient-ischemic-attack-365d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "247615bf6bab706c2060df221f2b636ba159e6061c879bf5f4e8b7dc8e83ce72"
+ },
+ "mimic-iv.readmission-for-transient-ischemic-attack-90d.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "d70fa960337490abe08091465a660413af5170798da28be8144f780699afca76"
+ },
+ "mimic-iv.renal-replacement-therapy.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "36207957388823094455bbb7bdd052adb656c5b41ab6a1cf8bd161b05906b023"
+ },
+ "mimic-iv.respiratory-rate-variability.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "b42ddedefd5e50e523968e8cecc5693b08795eda691c92ab05b924178fe3338d"
+ },
+ "mimic-iv.respiratory-rate.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "439ba7b12ae6deb22404fc43f6f2a7d1297bd6d6e1958a8e90f7686212b59dcc"
+ },
+ "mimic-iv.sapsii-score.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "6a3e1c54178911546131e1075dbb747087643301f32c7fbd64f82234a41d2415"
+ },
+ "mimic-iv.sbp-variability.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "86e4893cf245c81f771742fa908dde2c3173f51e5655c38e455986fb78f811b0"
+ },
+ "mimic-iv.sepsis.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "8c0ed5cf8ff416f50d2db9bffbc061c40c807fc75ef5098649f80becc19b3f28"
+ },
+ "mimic-iv.sepsis3-icu-admission.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "f7da0bea069b3eaf1f39d0c7c37ba2b2279cd9492acb85917ff3fe76c3f1d788"
+ },
+ "mimic-iv.septic-shock.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "79206f8b8886394bcc1aa6f6ab520a3724f194bad00479b58de7ab7c88686a73"
+ },
+ "mimic-iv.sex.v1": {
+  "mapping_version": "1.1.0",
+  "content_sha256": "814518dbad2d056dcad6a5ad34658543f4af69cd4ec16889c9ab02277050667d"
+ },
+ "mimic-iv.smoking.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "ccd5851ab06a992444b206b54787456b43109a00bb718a87e44def788d9ddf47"
+ },
+ "mimic-iv.sodium.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "67dca0a17e322f0be66d4b226dcc347d74f65653210c70aea090d45973f8dc72"
+ },
+ "mimic-iv.sofa-cardiovascular.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "4bf0b0111341f6fab0ed0aeac55855ed019fec678662583e1b9e3eb540edfab6"
+ },
+ "mimic-iv.sofa-coagulation.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "3673c38536cd4e2630d5c18f4c103d074a9fefe5fb935ded432732ad461ffaa7"
+ },
+ "mimic-iv.sofa-liver.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "803e4426042ee1f34bb0be88479ce0719d29f0e0057fce9bcfecb857475b1101"
+ },
+ "mimic-iv.sofa-nervous.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "6a448d647bf6eadc121fa8b8f6dbe52e0b7fe81108cbae6f9a644cbc18d46858"
+ },
+ "mimic-iv.sofa-renal.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "02ce277905606d03926ac1a6170c22ef3db8bab4ecdc329aaca40ccf6dabdec2"
+ },
+ "mimic-iv.sofa-respiratory.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "6d5d4ebc4e2503c7e892b8a0752ba91dae883429f636d77c5c809238cadf8012"
+ },
+ "mimic-iv.sofa-score.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "9903c3a1434d70bd523fb010f04c2f9bb20658679d37e158518a905401966b05"
+ },
+ "mimic-iv.spo2.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "644cd048ca48ff9d47b27c0b44f98363c08c42f59dd80af2db02d83027a718fd"
+ },
+ "mimic-iv.stroke.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "5ac0d2dcac028b5462e3fb9bb9d7f2e9be30dd534faecf1ed078346937cae568"
+ },
+ "mimic-iv.systolic-blood-pressure.v1": {
+  "mapping_version": "1.2.0",
+  "content_sha256": "fdc9e42c40062bb3ea6f177cec66961dfb4dc244f3f6f064a3a220e201964489"
+ },
+ "mimic-iv.temperature.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "a6cdba6c9545f9f882d1e523a8a6eee01c1469cf3198dfc290ab8a14dafbdadd"
+ },
+ "mimic-iv.total-cholesterol.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "e566974c5a3ded705e6eb85dcb2297e95cfa293fccf79695e0ccefe6e3f27d43"
+ },
+ "mimic-iv.transient-ischemic-attack.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "4e2f4b3942173af24c6efc77363e2fec769b24535b87452be0bd244f083b3464"
+ },
+ "mimic-iv.triglycerides.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "fda46cc9e040db58bbc7cfb09b237abe17d21c22b240de6b2e03e5214c8220d7"
+ },
+ "mimic-iv.urine-albumin-creatinine-ratio.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "0aa399e6586c2fc8a24ea95a68114edadd0fe8a48b97aeaa9fc2830e23746cf1"
+ },
+ "mimic-iv.urine-output.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "e11e8a7bc82342b555cb1c37b9d1edfd918b4ae04ab65a9f5a7e288595352f33"
+ },
+ "mimic-iv.vasopressor-hours.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "db5c5f4bc162605349e3a2e93f9072740afceaea8f70f4624a172fac416c922f"
+ },
+ "mimic-iv.vasopressors.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "b1cc8d60059d683c489045c1eb064fdccd27bd4119ea55beda1f872fb0b3b840"
+ },
+ "mimic-iv.ventilator-free-days-28.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "916039a7ea4d152c6fe11527c1cd6d60fea4986cad53a004a7ec8b42fdfab63f"
+ },
+ "mimic-iv.wbc.v1": {
+  "mapping_version": "1.2.10",
+  "content_sha256": "5c05947c72ec42e56c6776680292f226f341b321cf9643e5b608f20865691b6d"
+ }
+}

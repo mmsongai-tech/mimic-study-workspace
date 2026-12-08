@@ -1,0 +1,34 @@
+{
+  "schema_version": "1.0.0",
+  "version": "1.0.0",
+  "status": "team_reviewed",
+  "author": "platform-team",
+  "definition_id": "bicarbonate",
+  "kind": "lab_or_chart",
+  "labels": {
+    "en": "Bicarbonate",
+    "zh": "碳酸氢根"
+  },
+  "synonyms": [
+    "bicarbonate",
+    "serum bicarbonate",
+    "HCO3",
+    "total CO2",
+    "碳酸氢盐",
+    "血碳酸氢根",
+    "二氧化碳结合力"
+  ],
+  "meaning": "Bicarbonate (total CO2) in blood, chemistry panel (mEq/L).",
+  "items": {
+    "table": "labevents",
+    "item_ids": [
+      50882
+    ],
+    "unit": "mEq/L",
+    "valid_range": {
+      "min": 1,
+      "max": 70
+    },
+    "aggregation": "first"
+  }
+}

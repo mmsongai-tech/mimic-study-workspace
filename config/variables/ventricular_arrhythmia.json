@@ -1,0 +1,71 @@
+{
+  "schema_version": "1.0.0",
+  "version": "1.0.0",
+  "status": "team_reviewed",
+  "author": "platform-team",
+  "definition_id": "ventricular_arrhythmia",
+  "kind": "diagnosis",
+  "labels": {
+    "en": "Ventricular arrhythmia",
+    "zh": "室性心律失常"
+  },
+  "synonyms": [
+    "ventricular arrhythmia",
+    "ventricular arrhythmias",
+    "ventricular tachyarrhythmia",
+    "malignant ventricular arrhythmia",
+    "VT/VF",
+    "室性心律失常",
+    "恶性室性心律失常",
+    "室性快速性心律失常"
+  ],
+  "meaning": "Coded sustained ventricular arrhythmia: ventricular tachycardia (ICD-9 427.1; ICD-10 I47.2, including torsades de pointes), re-entry ventricular arrhythmia (I47.0) and ventricular fibrillation or flutter (427.41, 427.42; I49.0). Premature ventricular beats (I49.3) are not included. Diagnosis codes carry no date.",
+  "diagnosis": {
+    "codes": [
+      {
+        "code": "4271",
+        "version": 9
+      },
+      {
+        "code": "42741",
+        "version": 9
+      },
+      {
+        "code": "42742",
+        "version": 9
+      },
+      {
+        "code": "I470",
+        "version": 10
+      },
+      {
+        "code": "I472",
+        "version": 10
+      },
+      {
+        "code": "I4720",
+        "version": 10
+      },
+      {
+        "code": "I4721",
+        "version": 10
+      },
+      {
+        "code": "I4729",
+        "version": 10
+      },
+      {
+        "code": "I490",
+        "version": 10
+      },
+      {
+        "code": "I4901",
+        "version": 10
+      },
+      {
+        "code": "I4902",
+        "version": 10
+      }
+    ]
+  }
+}

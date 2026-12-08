@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { access } from "node:fs/promises";
 import { resolveBackendRuntimeConfig } from "../runtime/runtime-config.js";
 import { DictionaryIndex, VariableDefinitionService, VariableDefinitionStore } from "../variable-definitions/index.js";
-import { archiveProblem, createQuestionWorkspaceServer, portInUseProblem, QuestionRunJobService, SubprocessQuestionRunLauncher, workspaceStartedMessage } from "../question-workspace/index.js";
+import { archiveDataCheck, archiveProblem, createQuestionWorkspaceServer, dataCheckText, portInUseProblem, QuestionRunJobService, SubprocessQuestionRunLauncher, workspaceStartedMessage } from "../question-workspace/index.js";
 
 // MIMIC Study Workspace (the question workspace web app). Usage:
 //   MIMIC_LOCAL_ARCHIVE=/path/mimic-iv-3.1.zip node --import tsx backend/src/entrypoints/question-workspace-server.ts
@@ -15,11 +15,22 @@ import { archiveProblem, createQuestionWorkspaceServer, portInUseProblem, Questi
 //     only ever sees the runs it started itself, never another session's or the default instance's history.
 //   QUESTION_WORKSPACE_RUNS_DIR — a separate, empty run-history directory for that instance, so it never exposes
 //     runs from the default (unguarded) instance's .local/question-workspace/runs.
+// QUESTION_WORKSPACE_DATA_CHECKED is set by scripts/start-workspace.sh to the archive it has just checked (and printed the findings
+// of); for that archive the server does not check and print them a second time.
 
 const main = async (): Promise<void> => {
   // There is no synthetic fallback: an unset, missing or unzipped archive stops here with the fix, in both languages.
-  const problem = await archiveProblem(process.env.MIMIC_LOCAL_ARCHIVE);
+  const archive = process.env.MIMIC_LOCAL_ARCHIVE;
+  const problem = await archiveProblem(archive);
   if (problem) throw new Error(`${problem.zh}\n${problem.en}`);
+  // What is inside the zip: a missing table or column, an unreadable member or another format stops here with the fix; a warning
+  // (an optional table missing, another layout or version, the derived layer missing or built from other data) is printed and
+  // the workspace starts. The same check and words as scripts/start-workspace.sh.
+  if (process.env.QUESTION_WORKSPACE_DATA_CHECKED !== archive) {
+    const report = await archiveDataCheck(archive!);
+    process.stderr.write(dataCheckText(report));
+    if (report.verdict === "block") { process.exitCode = 1; return; }
+  }
   const cwd = process.cwd();
   const runsDir = process.env.QUESTION_WORKSPACE_RUNS_DIR ?? join(cwd, ".local", "question-workspace", "runs");
   const cliRunsDir = process.env.QUESTION_WORKSPACE_RUNS_DIR ? join(process.env.QUESTION_WORKSPACE_RUNS_DIR, "cli") : join(cwd, ".local", "question-runs");

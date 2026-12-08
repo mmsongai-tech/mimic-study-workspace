@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.0.0",
+  "version": "1.0.1",
+  "status": "team_reviewed",
+  "author": "platform-team",
+  "definition_id": "lipase",
+  "kind": "lab_or_chart",
+  "labels": {
+    "en": "Lipase",
+    "zh": "脂肪酶"
+  },
+  "synonyms": [
+    "lipase",
+    "serum lipase",
+    "血脂肪酶"
+  ],
+  "meaning": "Lipase in blood (IU/L).",
+  "items": {
+    "table": "labevents",
+    "item_ids": [
+      50956
+    ],
+    "unit": "IU/L",
+    "valid_range": {
+      "min": 0,
+      "max": 50000
+    },
+    "aggregation": "first"
+  }
+}

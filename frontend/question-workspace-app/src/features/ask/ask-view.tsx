@@ -25,7 +25,8 @@ interface AskViewProps {
 export function AskView({ open, onOpen, onClose, closable, onStarted, editing, onEditDone, autoFocus = true }: AskViewProps) {
   const { t, lang } = useLang();
   const [question, setQuestion] = React.useState("");
-  const [autoConfirm, setAutoConfirm] = React.useState(false);
+  // Unticked (the default): the plan runs by itself unless it has questions for the researcher (question-plan openQuestions).
+  const [checkFirst, setCheckFirst] = React.useState(false);
   const startRun = useStartRun();
   const deleteRun = useDeleteRun();
   const textareaRef = React.useRef<HTMLTextAreaElement>(null);
@@ -64,7 +65,7 @@ export function AskView({ open, onOpen, onClose, closable, onStarted, editing, o
     const trimmed = withoutBlankMarkers(question.trim()).trim();
     if (!trimmed || blank) return;
     startRun.mutate(
-      { question: trimmed, auto_confirm: autoConfirm },
+      { question: trimmed, auto_confirm: !checkFirst },
       {
         onSuccess: (record) => {
           setQuestion("");
@@ -119,7 +120,7 @@ export function AskView({ open, onOpen, onClose, closable, onStarted, editing, o
         </div>
 
         <label className="flex items-center gap-2 text-sm">
-          <Checkbox checked={autoConfirm} onCheckedChange={(v) => setAutoConfirm(v === true)} />
+          <Checkbox checked={checkFirst} onCheckedChange={(v) => setCheckFirst(v === true)} />
           {t.autoConfirm}
         </label>
 

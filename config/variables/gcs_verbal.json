@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0.0",
+  "version": "1.0.1",
+  "status": "team_reviewed",
+  "author": "platform-team",
+  "definition_id": "gcs_verbal",
+  "kind": "lab_or_chart",
+  "labels": {
+    "en": "GCS verbal response",
+    "zh": "GCS语言反应"
+  },
+  "synonyms": [
+    "GCS verbal"
+  ],
+  "meaning": "Glasgow Coma Scale verbal component charted in the ICU (1–5); the first recorded value of the window.",
+  "items": {
+    "table": "chartevents",
+    "item_ids": [
+      223900
+    ],
+    "valid_range": {
+      "min": 0,
+      "max": 6
+    },
+    "aggregation": "first"
+  }
+}

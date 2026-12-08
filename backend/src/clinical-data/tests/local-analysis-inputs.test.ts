@@ -23,7 +23,7 @@ test("streams extracted CSV.GZ rows without loading the table", async () => {
 });
 
 test("rejects unsafe archive members before starting a subprocess", async () => {
-  await assert.rejects(async () => { for await (const _row of streamArchiveRows("/missing.zip", "../etc/passwd")) { /* unreachable */ } }, /relative CSV.GZ archive members/u);
+  await assert.rejects(async () => { for await (const _row of streamArchiveRows("/missing.zip", "../etc/passwd")) { /* unreachable */ } }, /relative CSV or CSV.GZ archive members/u);
 });
 
 test("completes when an archive subprocess exits before row consumption finishes", async (context) => {

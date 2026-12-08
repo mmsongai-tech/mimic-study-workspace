@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.0.0",
+  "version": "1.0.1",
+  "status": "team_reviewed",
+  "author": "platform-team",
+  "definition_id": "alkaline_phosphatase",
+  "kind": "lab_or_chart",
+  "labels": {
+    "en": "Alkaline phosphatase",
+    "zh": "碱性磷酸酶"
+  },
+  "synonyms": [
+    "alkaline phosphatase",
+    "ALP",
+    "AKP",
+    "碱性磷酸酶（ALP）"
+  ],
+  "meaning": "Alkaline phosphatase in blood (IU/L).",
+  "items": {
+    "table": "labevents",
+    "item_ids": [
+      50863
+    ],
+    "unit": "IU/L",
+    "valid_range": {
+      "min": 0,
+      "max": 5000
+    },
+    "aggregation": "first"
+  }
+}

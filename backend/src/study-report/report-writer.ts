@@ -1,3 +1,5 @@
+import { plainReading } from "./plain-reading.js";
+import { buildLabeler } from "./chinese-rendering.js";
 import { spawn } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -26,6 +28,13 @@ const runPython = (python: string, args: string[], timeoutMs: number): Promise<v
  */
 export const writeQuestionReports = async (result: QuestionRunResult, directory: string, options: { languages?: ReportLanguage[]; python_binary?: string; limitations?: Partial<Record<ReportLanguage, string[]>> } = {}): Promise<WrittenReport[]> => {
   await mkdir(directory, { recursive: true });
+  // Each completed plan carries its plain-language reading, so the workspace page shows the same words as the reports.
+  const labeler = buildLabeler(result.frame_set.frames);
+  result = { ...result, plans: result.plans.map((plan) => {
+    const reading = plainReading(plan, result.frame_set.frames.find(({ frame_id }) => frame_id === plan.frame_id), labeler);
+    const { plain_reading: _stale, ...rest } = plan;
+    return reading ? { ...rest, plain_reading: reading } : rest;
+  }) };
   await writeFile(join(directory, "run.json"), `${JSON.stringify(result, null, 2)}\n`);
   const written: WrittenReport[] = [];
   for (const language of options.languages ?? ["zh", "en"]) {

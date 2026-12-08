@@ -124,6 +124,10 @@ export function AnswerCard({
         {t.analysed(formatCount(run.n_analysed))}
       </div>
 
+      {plan.plain_reading && (
+        <p className="rounded-md border bg-muted/40 px-3 py-2 text-sm"><b>{t.plainReading}</b> {plan.plain_reading[lang]}</p>
+      )}
+
       {plan.quality?.checks.some((check) => check.check_id === "outcome_timing") && (
         <p className="rounded-md border border-warning/30 bg-warning/5 px-3 py-2 text-sm text-warning">{t.associationOnly}</p>
       )}

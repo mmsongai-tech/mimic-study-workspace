@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0.0",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "status": "team_reviewed",
   "author": "platform-team",
   "definition_id": "c_reactive_protein",
@@ -22,7 +22,7 @@
     ],
     "unit": "mg/L",
     "valid_range": {
-      "min": 0,
+      "min": -1,
       "max": 1000
     },
     "aggregation": "mean"

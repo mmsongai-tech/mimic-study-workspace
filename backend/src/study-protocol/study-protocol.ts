@@ -6,7 +6,7 @@ import { restateWindows, type StudySpec, type TimeWindow } from "../research-des
  * Pure and deterministic: built from the compiled StudySpec, so the page a user confirms is what will run.
  */
 
-export const STUDY_PROTOCOL_VERSION = "1.2.0";
+export const STUDY_PROTOCOL_VERSION = "1.2.1";
 
 export interface LocalizedText { en: string; zh: string }
 export interface ProtocolElement { key: "eligibility" | "treatment" | "comparator" | "time_zero" | "outcome" | "follow_up" | "confounders" | "analysis"; label: LocalizedText; emulation: string; emulation_zh?: string }
@@ -38,6 +38,18 @@ const describeWindow = (window: TimeWindow | undefined): string => {
 };
 const UNIT_ZH: Record<string, string> = { minute: "分钟", hour: "小时", day: "天", week: "周", month: "个月", year: "年" };
 const describeWindowZh = (window: TimeWindow): string => "end_offset" in window ? `时间零点后 ${window.start_offset}–${window.end_offset} ${UNIT_ZH[window.unit] ?? window.unit}内` : "时间零点至本次住院结束期间";
+// A readmission outcome is an event after discharge: the compiler restricts its population to patients discharged alive
+// (condition population.discharged_alive) and the concept carries its own horizon ("within 365 days"), so follow-up runs
+// from discharge, not over the stay.
+type Criteria = { condition_id?: string; operands?: Criteria[] };
+const hasCondition = (criteria: Criteria | undefined, id: string): boolean => Boolean(criteria && (criteria.condition_id === id || (criteria.operands ?? []).some((operand) => hasCondition(operand, id))));
+const afterDischarge = (spec: StudySpec): { en: string; zh: string } | undefined => {
+  if (!hasCondition(spec.population?.criteria as Criteria | undefined, "population.discharged_alive")) return undefined;
+  const days = /within (\d+) days?/iu.exec(spec.outcome?.name ?? "")?.[1];
+  return days
+    ? { en: `from discharge of the index admission to ${days} days after it (patients who died in hospital are not at risk)`, zh: `本次住院出院后 ${days} 天内（院内死亡者不在风险中）` }
+    : { en: "from discharge of the index admission (patients who died in hospital are not at risk)", zh: "本次住院出院后（院内死亡者不在风险中）" };
+};
 const startHours = (window: TimeWindow): number => "start_offset" in window ? window.start_offset * (HOURS[window.unit] ?? 1) : 0;
 const endHours = (window: TimeWindow): number | undefined => "end_offset" in window ? window.end_offset * (HOURS[window.unit] ?? 1) : undefined;
 
@@ -84,6 +96,7 @@ export const buildStudyProtocol = (input: ProtocolInput): StudyProtocol => {
   const exposureHours = exposureWindow && startHours(exposureWindow) === 0 ? endHours(exposureWindow) : undefined;
   const population = spec.population?.description ? restateWindows(spec.population.description, spec.time_windows) : undefined;
   const eventOutcome = spec.outcome?.contrast?.kind === "binary_presence" && !derived;
+  const discharge = afterDischarge(spec);
   const still = icuIndex ? { en: "still in the ICU", zh: "仍在 ICU" } : { en: "still in hospital", zh: "仍在院" };
   const elements: ProtocolElement[] = [
     { key: "eligibility", label: { en: "Who is eligible", zh: "纳入人群" }, emulation: `${population ?? "all adult patients in MIMIC-IV"}; ${spec.index_time?.selection_rule ?? "first admission per patient"}${input.landmark_hours ? `; ${still.en}${eventOutcome ? " and without the outcome" : ""} ${input.landmark_hours} hours after time zero` : ""}${predictionHours ? `; ${still.en} and without the outcome ${predictionHours} hours after time zero (prediction time)` : ""}` },
@@ -91,7 +104,7 @@ export const buildStudyProtocol = (input: ProtocolInput): StudyProtocol => {
     { key: "comparator", label: { en: "Comparison group", zh: "对照组" }, emulation: exposure ? comparator : "not applicable" },
     { key: "time_zero", label: { en: "Time zero", zh: "时间零点" }, emulation: spec.index_time?.event ?? "–" },
     { key: "outcome", label: { en: "Outcome", zh: "结局" }, emulation: spec.outcome ? `${spec.outcome.name}: ${restateWindows(spec.outcome.operational_definition, spec.time_windows)}` : "–" },
-    { key: "follow_up", label: { en: "Follow-up", zh: "随访" }, emulation: derived ? `baseline ${describeWindow(baselineWindow)}; follow-up ${describeWindow(followUpWindow)}` : `${input.landmark_hours ? `outcomes counted from ${input.landmark_hours} hours after time zero (landmark); ` : ""}${predictionHours ? `outcome counted from ${predictionHours} hours after time zero (prediction time); ` : ""}${describeWindow(outcomeWindow)}` },
+    { key: "follow_up", label: { en: "Follow-up", zh: "随访" }, emulation: derived ? `baseline ${describeWindow(baselineWindow)}; follow-up ${describeWindow(followUpWindow)}` : `${input.landmark_hours ? `outcomes counted from ${input.landmark_hours} hours after time zero (landmark); ` : ""}${predictionHours ? `outcome counted from ${predictionHours} hours after time zero (prediction time); ` : ""}${discharge?.en ?? describeWindow(outcomeWindow)}` },
     { key: "confounders", label: { en: "Adjusted for (what randomisation would balance)", zh: "校正变量（随机化本应平衡的因素）" }, emulation: (spec.covariates ?? []).filter(({ name }) => !(input.excluded_covariates ?? []).some((off) => off.toLowerCase() === name.toLowerCase())).map(({ name }) => name).join(", ") || "none" },
     { key: "analysis", label: { en: "Analysis", zh: "分析方法" }, emulation: input.analysis_label ?? spec.analysis_family ?? "–" },
   ];
@@ -111,7 +124,7 @@ export const buildStudyProtocol = (input: ProtocolInput): StudyProtocol => {
     comparator: comparatorZh,
     time_zero: /icu/iu.test(spec.index_time?.event ?? "") ? "入 ICU" : spec.index_time ? "入院" : "–",
     outcome: outcomeZh,
-    follow_up: derived ? `基线：${baselineWindow ? describeWindowZh(baselineWindow) : "–"}；随访：${followUpWindow ? describeWindowZh(followUpWindow) : "–"}` : `${input.landmark_hours ? `时间零点后 ${input.landmark_hours} 小时起计算结局（界标）；` : ""}${predictionHours ? `时间零点后 ${predictionHours} 小时（预测时间点）起计算结局；` : ""}${outcomeWindow ? describeWindowZh(outcomeWindow) : "–"}`,
+    follow_up: derived ? `基线：${baselineWindow ? describeWindowZh(baselineWindow) : "–"}；随访：${followUpWindow ? describeWindowZh(followUpWindow) : "–"}` : `${input.landmark_hours ? `时间零点后 ${input.landmark_hours} 小时起计算结局（界标）；` : ""}${predictionHours ? `时间零点后 ${predictionHours} 小时（预测时间点）起计算结局；` : ""}${discharge?.zh ?? (outcomeWindow ? describeWindowZh(outcomeWindow) : "–")}`,
     confounders: kept.join("、") || "无",
     analysis: input.analysis_label_zh ?? input.analysis_label ?? spec.analysis_family ?? "–",
   };

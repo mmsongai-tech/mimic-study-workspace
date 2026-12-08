@@ -1,0 +1,34 @@
+{
+  "schema_version": "1.0.0",
+  "version": "1.0.0",
+  "status": "team_reviewed",
+  "author": "platform-team",
+  "definition_id": "phosphate",
+  "kind": "lab_or_chart",
+  "labels": {
+    "en": "Phosphate",
+    "zh": "血磷"
+  },
+  "synonyms": [
+    "phosphate",
+    "phosphorus",
+    "serum phosphate",
+    "serum phosphorus",
+    "磷",
+    "血清磷",
+    "血磷水平"
+  ],
+  "meaning": "Phosphate in blood (mg/dL).",
+  "items": {
+    "table": "labevents",
+    "item_ids": [
+      50970
+    ],
+    "unit": "mg/dL",
+    "valid_range": {
+      "min": 0.1,
+      "max": 25
+    },
+    "aggregation": "first"
+  }
+}

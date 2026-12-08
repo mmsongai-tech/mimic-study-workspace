@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.0.0",
+  "version": "1.0.1",
+  "status": "team_reviewed",
+  "author": "platform-team",
+  "definition_id": "neutrophil_count",
+  "kind": "lab_or_chart",
+  "labels": {
+    "en": "Neutrophil count",
+    "zh": "中性粒细胞计数"
+  },
+  "synonyms": [
+    "neutrophil count",
+    "absolute neutrophil count",
+    "ANC",
+    "中性粒细胞绝对值"
+  ],
+  "meaning": "Absolute neutrophil count in blood (K/uL).",
+  "items": {
+    "table": "labevents",
+    "item_ids": [
+      52075
+    ],
+    "unit": "K/uL",
+    "valid_range": {
+      "min": -1,
+      "max": 500
+    },
+    "aggregation": "first"
+  }
+}

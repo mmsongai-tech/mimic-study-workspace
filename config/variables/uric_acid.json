@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0.0",
+  "version": "1.0.0",
+  "status": "team_reviewed",
+  "author": "platform-team",
+  "definition_id": "uric_acid",
+  "kind": "lab_or_chart",
+  "labels": {
+    "en": "Uric acid",
+    "zh": "尿酸"
+  },
+  "synonyms": [
+    "uric acid",
+    "serum uric acid",
+    "urate",
+    "血尿酸",
+    "血清尿酸"
+  ],
+  "meaning": "Uric acid in blood (mg/dL).",
+  "items": {
+    "table": "labevents",
+    "item_ids": [
+      51007
+    ],
+    "unit": "mg/dL",
+    "valid_range": {
+      "min": 0.1,
+      "max": 40
+    },
+    "aggregation": "first"
+  }
+}

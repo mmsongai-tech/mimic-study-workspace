@@ -6,7 +6,9 @@ import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildFrames } from "../../study-framing/index.js";
-import type { QuestionRunResult } from "../../question-pipeline/index.js";
+import { headlineEValue, notReliablyEstimable, planHeadline, type QuestionRunResult } from "../../question-pipeline/index.js";
+import { checkPlanResult, FileResultCheckRulesRepository, profileAnalysisColumns } from "../../result-checks/index.js";
+import { RStudyMethodExecutor } from "../../study-analysis/index.js";
 import { buildReportDocument, renderMarkdown, renderText, writeQuestionReports } from "../index.js";
 
 const question = "住院患者使用某药与不用某药的死亡差异";
@@ -275,7 +277,8 @@ test("the report lists only the adjustment variables the model used, names an IC
   const icuEn = JSON.stringify(buildReportDocument({ ...base, plans: [icu] }, "en").blocks);
   const icuZh = JSON.stringify(buildReportDocument({ ...base, plans: [icu] }, "zh").blocks);
   assert.match(icuEn, /the ICU stay ended before the follow-up start \(transfer out of the ICU, discharge or death\)/u);
-  assert.match(icuEn, /had the outcome before the follow-up start \(including earlier in the same admission, before the ICU stay\)\): 5 → remaining 615/u);
+  // 5 patients are a small count, shown as "<10" (small-count rule); the totals around it stay exact.
+  assert.match(icuEn, /had the outcome before the follow-up start \(including earlier in the same admission, before the ICU stay\)\): <10 → remaining 615/u);
   assert.match(icuZh, /ICU 入住在随访起点之前已结束（转出 ICU、出院或死亡）/u);
   assert.doesNotMatch(icuEn, /discharged or died before/u);
 
@@ -297,4 +300,138 @@ test("a prediction's report names its background variables and a predictor that 
   assert.match(en, /"Background variables \(comparison model\)","Sex \(not in the comparison model: Age, already a predictor\)"/u);
   assert.match(zh, /"背景变量（对照模型）","性别（未纳入对照模型：年龄，已作为预测因子）"/u);
   assert.doesNotMatch(en, /the exposure itself/u);
+});
+
+test("an analysis rewritten from a part of the question this version does not do says so first, with what it cannot show", () => {
+  const base = fixture("/figures");
+  const reformulation = { from_frame_id: "f2", original_study_type: "effect_modification" as const, original_sub_question: "某药对死亡的效果是否因性别而不同", rules: ["effect_modification.within_each_level" as const],
+    label: { zh: "仅在女性中估计", en: "estimated among women only" }, note: { zh: "按“性别”分别估计；没有做交互检验，不能据此断定各组效果不同。", en: "Estimated separately by sex; no interaction test, so this does not show that the effect differs." } };
+  const rewritten = { ...base, frame_set: { ...base.frame_set, frames: [{ ...frame!, reformulation }, vague!] } };
+  const zh = buildReportDocument(rewritten, "zh").blocks; const en = buildReportDocument(rewritten, "en").blocks;
+  const after = (blocks: typeof zh, heading: RegExp) => blocks[blocks.findIndex((block) => block.kind === "heading" && block.level === 2 && heading.test(block.text)) + 1];
+  assert.deepEqual(after(zh, /^f1 · /u), { kind: "paragraph", text: "自动改写：原问题中的“某药对死亡的效果是否因性别而不同”（效应修饰研究）本版本不做此类分析，改为仅在女性中估计。按“性别”分别估计；没有做交互检验，不能据此断定各组效果不同。" });
+  assert.deepEqual(after(en, /^f1 · /u), { kind: "paragraph", text: "Rewritten automatically: “某药对死亡的效果是否因性别而不同” (Effect modification study) is a kind of analysis this version does not do, so it was changed to: estimated among women only. Estimated separately by sex; no interaction test, so this does not show that the effect differs." });
+  // A plan of an aim the question asked itself has no such paragraph.
+  assert.ok(!JSON.stringify(buildReportDocument(base, "zh").blocks).includes("自动改写"));
+});
+
+// Review of 2026-11-11 (paper brief C4): the report quoted the first E-value row as the result's, which could belong to a Firth
+// estimate, and a result that was not reliably estimable still printed its E-values and figures. Synthetic numbers (not from MIMIC).
+const firthRow = { term: "exposure_firth", label: "Drug (Firth penalised likelihood, sparse data; <10 events exposed / 120 unexposed)", measure: "odds_ratio", estimate: 0.31, ci_low: 0.08, ci_high: 1.2, p_value: 0.09 };
+const firthEValue = { estimate: firthRow.label, term: "exposure_firth", measure: "odds_ratio", e_value: 5.63, e_value_ci: 1 };
+const groupSizesFail = { rules_version: "1.0.0", status: "fail" as const, checks: [{ check_id: "group_sizes", status: "fail" as const, title: { en: "Group sizes", zh: "组别规模" }, observed: "<10 exposed / 590 unexposed (1.5% exposed)", expected: "each group ≥ 50", message: { en: "Too small.", zh: "过小。" } }] };
+const readingLimitsOf = (document: ReturnType<typeof buildReportDocument>, language: "zh" | "en"): string[] => {
+  const at = document.blocks.findIndex((block) => block.kind === "paragraph" && block.text === (language === "zh" ? "解读边界：" : "How far to read it:"));
+  const list = document.blocks[at + 1];
+  return list?.kind === "list" ? list.items : [];
+};
+
+test("the report quotes the headline estimate's own E-value, named by its label, never the first row or a Firth estimate's", () => {
+  const base = fixture("/figures");
+  const completed = base.plans[0]!;
+  const headlineRow = { estimate: "Drug (IPTW)", term: "exposure", measure: "odds_ratio", e_value: 2.13, e_value_ci: 1.32 };
+  // The Firth row comes first, as the old report would have quoted it.
+  const plan = { ...completed, result: { ...completed.result!, estimates: [...completed.result!.estimates, firthRow], tables: { ...completed.result!.tables, sensitivity: [firthEValue, headlineRow] } } };
+  const en = readingLimitsOf(buildReportDocument({ ...base, plans: [plan] }, "en"), "en").join("\n");
+  const zh = readingLimitsOf(buildReportDocument({ ...base, plans: [plan] }, "zh"), "zh").join("\n");
+  assert.match(en, /E-value 2\.13 \(Drug \(IPTW\)\): an unmeasured confounder/u);
+  assert.match(zh, /E 值 2\.13（/u);
+  assert.doesNotMatch(`${en}\n${zh}`, /5\.63/u, "the Firth estimate's E-value is not the result's");
+  // An unadjusted test answers with a risk difference, which has no E-value; an E-value of another estimate is not quoted for it.
+  const unadjusted = { ...completed, chosen_method: "tests.unadjusted", result: { ...completed.result!, method_id: "tests.unadjusted", estimates: [
+    { term: "exposure", label: "Pearson's Chi-squared test", measure: "test_statistic", estimate: 9.1, ci_low: null, ci_high: null, p_value: 0.003 },
+    { term: "exposure", label: "Drug (risk difference)", measure: "risk_difference", estimate: 0.05, ci_low: 0.02, ci_high: 0.08, p_value: 0.002 }, firthRow],
+    tables: { sensitivity: [firthEValue] } } };
+  const unadjustedEn = buildReportDocument({ ...base, plans: [unadjusted] }, "en");
+  assert.doesNotMatch(readingLimitsOf(unadjustedEn, "en").join("\n"), /E-value/u);
+  assert.match(JSON.stringify(unadjustedEn.blocks), /Drug \(risk difference\): Risk difference 0\.0500/u);
+});
+
+test("a result that is not reliably estimable prints neither its E-values nor its figures, and says so", () => {
+  const base = fixture("/figures");
+  const completed = base.plans[0]!;
+  const plan = { ...completed, quality: groupSizesFail, result: { ...completed.result!, estimates: [...completed.result!.estimates, firthRow],
+    tables: { ...completed.result!.tables, sensitivity: [{ estimate: "Drug (IPTW)", term: "exposure", measure: "odds_ratio", e_value: 2.13, e_value_ci: 1.32 }, firthEValue] } } };
+  for (const language of ["zh", "en"] as const) {
+    const document = buildReportDocument({ ...base, plans: [plan] }, language);
+    const text = JSON.stringify(document.blocks);
+    assert.equal(document.blocks.some((block) => block.kind === "figure"), false, `${language}: no figure`);
+    assert.equal(document.blocks.some((block) => block.kind === "table" && /E-value|E 值/u.test(block.caption ?? "")), false, `${language}: no E-value table`);
+    assert.doesNotMatch(readingLimitsOf(document, language).join("\n"), /E-value|E 值/u, `${language}: no E-value sentence`);
+    assert.match(text, language === "zh" ? /该结果无法可靠估计，因此不列出它的 E 值和图。/u : /This result is not reliably estimable, so its E-values and figures are not shown\./u);
+    assert.match(text, language === "zh" ? /稀疏数据校正（Firth）估计/u : /Sparse-data \(Firth\) estimate/u, `${language}: the Firth estimate is still the rough guide`);
+  }
+  // The same plan with checks that pass prints both.
+  const { quality: _failed, ...unchecked } = plan;
+  const estimable = JSON.stringify(buildReportDocument({ ...base, plans: [unchecked] }, "en").blocks);
+  assert.match(estimable, /Robustness: E-value/u);
+  assert.match(estimable, /"kind":"figure"/u);
+});
+
+// R-backed: the method library runs on simulated cohorts (no patient data), the real result checks grade the result, and the report is built from it.
+const checkRules = await new FileResultCheckRulesRepository(new URL("../../../../config/result-checks/result-checks.json", import.meta.url)).load();
+const simulatedCohort = (seed: number, row: (index: number, random: () => number) => { exposure: boolean; outcome: boolean }) => {
+  let state = seed; const random = (): number => { state = (state * 1664525 + 1013904223) % 4294967296; return state / 4294967296; };
+  return Array.from({ length: 3000 }, (_, index) => ({ analysis_id: String(index), ...row(index, random), covariate_0: 40 + 50 * random() }));
+};
+const runAndCheck = async (rows: Array<Record<string, unknown>>, method_id: string, outputDir: string) => {
+  const result = await new RStudyMethodExecutor({ timeout_ms: 120_000 }).run(rows, { method_id, outcome_type: "binary", covariates: ["covariate_0"], labels: { exposure: "Drug" } }, outputDir);
+  assert.equal(result.status, "completed", `${method_id}: ${result.error ?? ""}`);
+  const profile = profileAnalysisColumns(rows, [{ column: "exposure", role: "exposure", requested_label: "Drug" }, { column: "outcome", role: "outcome", requested_label: "Death" }, { column: "covariate_0", role: "covariate", requested_label: "Age" }]);
+  const quality = checkPlanResult({ intent: "treatment_effect", outcome_structure: "binary", index_event: "hospital admission", outcome_to_encounter_end: false, covariate_names: ["Age"], mapping: [], profile, result }, checkRules);
+  return { result, quality };
+};
+
+test("R-backed: a modified Poisson model and an unadjusted test with plenty of events report no Firth estimate, and the E-value quoted is the headline's", { timeout: 300_000 }, async () => {
+  const rows = simulatedCohort(43, (_, random) => { const exposed = random() < 0.4; return { exposure: exposed, outcome: random() < (exposed ? 0.15 : 0.1) }; });
+  const directory = await mkdtemp(join(tmpdir(), "study-report-firth-"));
+  try {
+    const base = fixture(directory);
+    for (const method_id of ["regression.modified_poisson", "tests.unadjusted"]) {
+      const { result, quality } = await runAndCheck(rows, method_id, join(directory, method_id));
+      const plan = { ...base.plans[0]!, chosen_method: method_id, result, quality };
+      assert.equal(notReliablyEstimable(plan), false, `${method_id}: the simulated result is estimable`);
+      const headline = planHeadline(plan);
+      assert.ok(headline.kind === "estimate" && headline.estimate, method_id);
+      for (const language of ["zh", "en"] as const) {
+        const document = buildReportDocument({ ...base, plans: [plan] }, language);
+        assert.doesNotMatch(JSON.stringify(document.blocks), /Firth/u, `${method_id} ${language}: no Firth estimate or warning`);
+        const limits = readingLimitsOf(document, language).join("\n");
+        if (headline.estimate.measure === "risk_ratio") {
+          const { term, label } = headline.estimate;
+          const own: Record<string, unknown> = result.tables.sensitivity!.find((row) => row.term === term && row.estimate === label && row.measure === "risk_ratio")!;
+          assert.equal(headlineEValue(plan)?.e_value, own.e_value);
+          assert.ok(limits.includes(language === "zh" ? `E 值 ${String(own.e_value)}（` : `E-value ${String(own.e_value)} (Drug (adjusted))`), `${method_id} ${language}: ${limits}`);
+        } else {
+          assert.equal(headline.estimate.measure, "risk_difference");
+          assert.equal(headlineEValue(plan), undefined);
+          assert.doesNotMatch(limits, /E-value|E 值/u, `${method_id} ${language}: a risk difference has no E-value`);
+        }
+      }
+    }
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+test("R-backed: a logistic result that is not reliably estimable keeps its Firth estimate with the true reason, and prints no E-value or figure", { timeout: 120_000 }, async () => {
+  // 40 exposed patients (below the group-size rule) with 6 events, so the usual odds ratio is finite and its figure is drawn.
+  const rows = simulatedCohort(47, (index, random) => ({ exposure: index < 40, outcome: index < 40 ? index % 7 === 0 : random() < 0.1 }));
+  const directory = await mkdtemp(join(tmpdir(), "study-report-not-estimable-"));
+  try {
+    const { result, quality } = await runAndCheck(rows, "regression.adjusted", join(directory, "regression.adjusted"));
+    assert.ok(result.figures.length > 0 && (result.tables.sensitivity ?? []).length > 0, "R wrote figures and E-values that the report must withhold");
+    assert.ok(result.warnings.some((warning) => /because the exposed group has fewer than 10 outcome events;/u.test(warning)));
+    const base = fixture(directory);
+    const plan = { ...base.plans[0]!, chosen_method: "regression.adjusted", result, quality };
+    assert.equal(notReliablyEstimable(plan), true, "the group-size check withholds the headline");
+    for (const language of ["zh", "en"] as const) {
+      const document = buildReportDocument({ ...base, plans: [plan] }, language);
+      const text = JSON.stringify(document.blocks);
+      assert.equal(document.blocks.some((block) => block.kind === "figure"), false, `${language}: no figure`);
+      assert.equal(document.blocks.some((block) => block.kind === "table" && /E-value|E 值/u.test(block.caption ?? "")), false, `${language}: no E-value table`);
+      assert.doesNotMatch(readingLimitsOf(document, language).join("\n"), /E-value|E 值/u);
+      assert.match(text, language === "zh" ? /无法可靠估计/u : /Not reliably estimable/u);
+      assert.match(text, language === "zh" ? /因暴露组结局事件少于 10 个，为.+另加稀疏数据校正（Firth 惩罚似然）比值比/u : /because the exposed group has fewer than 10 outcome events/u, `${language}: the warning states the real trigger`);
+      assert.doesNotMatch(text, /A group has few events or the usual estimate diverged/u);
+    }
+  } finally { await rm(directory, { recursive: true, force: true }); }
 });

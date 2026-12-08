@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0.0",
+  "version": "1.0.1",
+  "status": "team_reviewed",
+  "author": "platform-team",
+  "definition_id": "lymphocyte_count",
+  "kind": "lab_or_chart",
+  "labels": {
+    "en": "Lymphocyte count",
+    "zh": "淋巴细胞计数"
+  },
+  "synonyms": [
+    "lymphocyte count",
+    "absolute lymphocyte count",
+    "ALC",
+    "淋巴细胞绝对值",
+    "淋巴细胞计数（绝对值）"
+  ],
+  "meaning": "Absolute lymphocyte count in blood (K/uL).",
+  "items": {
+    "table": "labevents",
+    "item_ids": [
+      51133
+    ],
+    "unit": "K/uL",
+    "valid_range": {
+      "min": -1,
+      "max": 500
+    },
+    "aggregation": "first"
+  }
+}

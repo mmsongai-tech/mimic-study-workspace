@@ -48,6 +48,32 @@ export const planHeadline = (plan: HeadedPlan): PlanHeadline => {
   return { kind: "estimate", estimate };
 };
 
+/** The E-value of the estimate a result answers with, named by that estimate's label. */
+export interface HeadlineEValue { label: string; e_value: number; e_value_ci: number | null }
+
+/** Both interval limits exist and are finite numbers. R writes an infinite limit (a diverged ratio) as null. */
+const hasFiniteInterval = (estimate: Pick<Estimate, "ci_low" | "ci_high">): boolean =>
+  typeof estimate.ci_low === "number" && typeof estimate.ci_high === "number" && Number.isFinite(estimate.ci_low) && Number.isFinite(estimate.ci_high);
+
+/**
+ * The headline estimate's own E-value, or none. An E-value row describes one estimate (R names its term, label and measure), so
+ * only the row of the headline estimate is quoted as the result's E-value: never the first row, a Firth estimate's or another
+ * secondary estimate's. None for a result that is not reliably estimable (its headline is withheld, so its E-value is too), a
+ * prediction or a description, a headline measure without an E-value (a risk difference), or a headline without a finite
+ * interval: a diverged estimate (an upper limit of infinity is saved as null) has no E-value worth quoting, whatever the checks said.
+ */
+export const headlineEValue = (plan: HeadedPlan): HeadlineEValue | undefined => {
+  if (plan.status !== "completed" || plan.result?.status !== "completed" || notReliablyEstimable(plan)) return undefined;
+  const headline = planHeadline(plan);
+  const estimate = headline.kind === "estimate" || headline.kind === "modification" ? headline.estimate : undefined;
+  if (!estimate || estimate.term === "exposure_firth" || !hasFiniteInterval(estimate)) return undefined;
+  // Rows written before R named the estimate's term and measure are matched by label alone.
+  const row = (plan.result.tables.sensitivity ?? []).find((candidate) => candidate.estimate === estimate.label
+    && (candidate.term === undefined || candidate.term === estimate.term) && (candidate.measure === undefined || candidate.measure === estimate.measure));
+  if (!row || typeof row.e_value !== "number" || !Number.isFinite(row.e_value)) return undefined;
+  return { label: estimate.label, e_value: row.e_value, e_value_ci: typeof row.e_value_ci === "number" && Number.isFinite(row.e_value_ci) ? row.e_value_ci : null };
+};
+
 /**
  * The P value that stands for an analysis in the multiple-comparison family: the interaction test of an effect-modification
  * analysis, the headline estimate's P otherwise. None for a prediction model (judged by its AUC) or a result that is not

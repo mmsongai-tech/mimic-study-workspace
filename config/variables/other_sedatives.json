@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0.0",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "status": "team_reviewed",
   "author": "platform-team",
   "definition_id": "other_sedatives",
@@ -10,7 +10,6 @@
     "zh": "其他镇静药"
   },
   "synonyms": [
-    "propofol, midazolam or lorazepam",
     "non-dexmedetomidine sedatives",
     "other sedative agents"
   ],

@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0.0",
+  "version": "1.0.1",
+  "status": "team_reviewed",
+  "author": "platform-team",
+  "definition_id": "eosinophil_percentage",
+  "kind": "lab_or_chart",
+  "labels": {
+    "en": "Eosinophil percentage",
+    "zh": "嗜酸性粒细胞百分比"
+  },
+  "synonyms": [
+    "eosinophil percentage",
+    "eosinophils %",
+    "eosinophil percent",
+    "嗜酸性粒细胞比例",
+    "嗜酸性粒细胞百分数"
+  ],
+  "meaning": "Eosinophils as a share of white cells in blood (%).",
+  "items": {
+    "table": "labevents",
+    "item_ids": [
+      51200
+    ],
+    "unit": "%",
+    "valid_range": {
+      "min": -1,
+      "max": 100
+    },
+    "aggregation": "first"
+  }
+}

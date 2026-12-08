@@ -49,8 +49,11 @@ export interface BackendRuntimeConfig {
   /**
    * The kinds of question this release accepts, as study types. A framed aim of any other type is not planned; it is
    * reported among the unanswered aims with the reason, and the rest of the question is analysed as usual.
+   * `nearest_answerable.max_aims_per_question`: such an aim is rewritten automatically into the nearest aims of accepted
+   * types (study-framing nearestAnswerableFrames). Each such aim keeps its best rewrite (the overall effect); further rewrites
+   * (subgroups) are added while the question has fewer than this many new aims; 0 turns the rewriting off.
    */
-  question_scope: { allowed_study_types: StudyType[] };
+  question_scope: { allowed_study_types: StudyType[]; nearest_answerable: { max_aims_per_question: number } };
   research_design: {
     prompt: { id: string; version: string };
     local: {
@@ -132,7 +135,8 @@ const defaults: BackendRuntimeConfig = {
     allowed_r_packages: ["jsonlite", "stats", "survival", "splines", "boot", "MASS"],
   },
   // Pilot 1: dose-response, effect modification (subgroup or sex changing the effect) and mediation are left out.
-  question_scope: { allowed_study_types: ["descriptive", "group_comparison", "association", "treatment_effect", "time_to_event", "longitudinal_change", "prediction"] },
+  // Pilot 2: an aim of a left-out kind is rewritten into the nearest kinds above (overall or total effect, use vs no use, subgroups).
+  question_scope: { allowed_study_types: ["descriptive", "group_comparison", "association", "treatment_effect", "time_to_event", "longitudinal_change", "effect_modification", "prediction"], nearest_answerable: { max_aims_per_question: 6 } },
   research_design: {
     prompt: { id: "research-design", version: "0.8.8" },
     local: {
@@ -284,7 +288,11 @@ const validate = (value: unknown): BackendRuntimeConfig => {
   }
 
   const questionScope = requireRecord(root.question_scope, "config.question_scope", errors);
-  exactKeys(questionScope, ["allowed_study_types"], "config.question_scope", errors);
+  exactKeys(questionScope, ["allowed_study_types", "nearest_answerable"], "config.question_scope", errors);
+  const nearestAnswerable = requireRecord(questionScope.nearest_answerable, "config.question_scope.nearest_answerable", errors);
+  exactKeys(nearestAnswerable, ["max_aims_per_question"], "config.question_scope.nearest_answerable", errors);
+  const maxAims = nearestAnswerable.max_aims_per_question;
+  if (!Number.isInteger(maxAims) || (maxAims as number) < 0 || (maxAims as number) > 20) errors.push("config.question_scope.nearest_answerable.max_aims_per_question must be an integer from 0 to 20");
   const allowedTypes = questionScope.allowed_study_types;
   if (!Array.isArray(allowedTypes) || allowedTypes.length === 0) errors.push("config.question_scope.allowed_study_types must be a non-empty array");
   else {

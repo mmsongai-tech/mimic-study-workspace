@@ -1,7 +1,10 @@
+import { clinicalTime } from "./clinical-time.js";
 import { createReadStream } from "node:fs";
 import { spawn } from "node:child_process";
 import { createGunzip } from "node:zlib";
 import { createInterface } from "node:readline";
+import type { Readable } from "node:stream";
+import { isGzipMember, TABLE_FILE_EXTENSIONS } from "./mimic-archive.js";
 import type { AggregateContinuousAssociationResult } from "../association-analysis/aggregate-continuous-association.js";
 import type { CoxSurvivalRecord } from "../association-analysis/cox-survival-executor.js";
 import type { VentilationPredictionRecord } from "../prediction-analysis/domain/prediction-analysis.js";
@@ -10,15 +13,18 @@ import type { VasopressorTreatmentRecord } from "../treatment-effect-analysis/do
 export type LocalMimicRow = Readonly<Record<string, unknown>>;
 export type LocalMimicRowSource = Iterable<LocalMimicRow> | AsyncIterable<LocalMimicRow>;
 
-const parseDelimited = (line: string): string[] => {
+/** Splits one CSV line into its fields (double quotes group, "" is a quote); the readers and the data check parse headers with it. */
+export const parseDelimited = (line: string): string[] => {
   const values: string[] = []; let value = ""; let quoted = false;
   for (let index = 0; index < line.length; index += 1) { const char = line[index]; if (char === '"') { if (quoted && line[index + 1] === '"') { value += '"'; index += 1; } else quoted = !quoted; } else if (char === "," && !quoted) { values.push(value); value = ""; } else value += char; }
   values.push(value); return values;
 };
 
 const validateArchiveMember = (member: string): void => {
-  if (!member || member.startsWith("/") || member.includes("..") || !member.endsWith(".csv.gz")) throw new Error("Only relative CSV.GZ archive members are allowed.");
+  if (!member || member.startsWith("/") || member.includes("..") || !TABLE_FILE_EXTENSIONS.some((extension) => member.endsWith(extension))) throw new Error("Only relative CSV or CSV.GZ archive members are allowed.");
 };
+/** The text of one member: gunzipped when its name ends in .gz (as PhysioNet ships the tables), as it is for an uncompressed .csv. */
+const memberText = (stdout: Readable, member: string): Readable => isGzipMember(member) ? stdout.pipe(createGunzip()) : stdout;
 
 /** Streams an extracted MIMIC CSV/CSV.GZ table without loading the table into memory. */
 export const streamDelimitedRows = async function* (filename: string): AsyncGenerator<LocalMimicRow> {
@@ -27,12 +33,12 @@ export const streamDelimitedRows = async function* (filename: string): AsyncGene
   for await (const line of lines) { if (!headers) { headers = parseDelimited(line); continue; } const values = parseDelimited(line); if (values.length !== headers.length) continue; yield Object.fromEntries(headers.map((header, index) => [header, values[index]])); }
 };
 
-/** Streams one CSV.GZ member directly from a local MIMIC ZIP archive. */
+/** Streams one CSV.GZ or CSV member directly from a local MIMIC ZIP archive. */
 export const streamArchiveRows = async function* (archivePath: string, member: string): AsyncGenerator<LocalMimicRow> {
   validateArchiveMember(member);
   const process = spawn("unzip", ["-p", archivePath, member], { stdio: ["ignore", "pipe", "pipe"] });
   const completion = new Promise<number>((resolve) => process.once("close", (code) => resolve(code ?? 1)));
-  const readable = process.stdout.pipe(createGunzip()); const lines = createInterface({ input: readable }); let headers: string[] | undefined;
+  const readable = memberText(process.stdout, member); const lines = createInterface({ input: readable }); let headers: string[] | undefined;
   for await (const line of lines) { if (!headers) { headers = parseDelimited(line); continue; } const values = parseDelimited(line); if (values.length === headers.length) yield Object.fromEntries(headers.map((header, index) => [header, values[index]])); }
   const exitCode = await completion;
   if (exitCode !== 0) throw new Error(`Unable to read archive member: ${member}`);
@@ -57,7 +63,7 @@ export const streamArchiveRowsFiltered = async function* (archivePath: string, m
   const allowed = new Set(filter.values.map(String));
   const process = spawn("unzip", ["-p", archivePath, member], { stdio: ["ignore", "pipe", "pipe"] });
   const completion = new Promise<number>((resolve) => process.once("close", (code) => resolve(code ?? 1)));
-  const readable = process.stdout.pipe(createGunzip()); const lines = createInterface({ input: readable }); let headers: string[] | undefined; let columnIndex = -1;
+  const readable = memberText(process.stdout, member); const lines = createInterface({ input: readable }); let headers: string[] | undefined; let columnIndex = -1;
   for await (const line of lines) {
     if (!headers) { headers = parseDelimited(line); columnIndex = headers.indexOf(filter.column); continue; }
     if (columnIndex < 0 || !allowed.has(quickField(line, columnIndex).replace(/^"|"$/gu, ""))) continue;
@@ -89,7 +95,7 @@ export interface CohortQualitySummary {
 const count = (target: Record<string, number>, key: string): void => { target[key] = (target[key] ?? 0) + 1; };
 const numeric = (value: unknown): number | undefined => typeof value === "number" && Number.isFinite(value) ? value : typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value)) ? Number(value) : undefined;
 const truthy = (value: unknown): boolean | undefined => value === true || value === 1 || value === "1" || value === "true" ? true : value === false || value === 0 || value === "0" || value === "false" ? false : undefined;
-const dateMillis = (value: unknown): number | undefined => typeof value === "string" || value instanceof Date ? Date.parse(String(value)) : numeric(value);
+const dateMillis = (value: unknown): number | undefined => value instanceof Date ? value.getTime() : typeof value === "string" ? clinicalTime(value) : numeric(value);
 const strataKey = (row: LocalMimicRow, fields: readonly string[]): string => fields.map((field) => String(row[field] ?? "<missing>")).join("|");
 
 export const toAsyncRows = async function* (source: LocalMimicRowSource): AsyncGenerator<LocalMimicRow> {

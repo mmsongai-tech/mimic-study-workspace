@@ -23,6 +23,8 @@ export interface FrameSlot {
   qualified_text?: string;
   aggregation?: SlotAggregation;
   threshold?: { operator: "gt" | "gte" | "lt" | "lte"; value: number; unit?: string };
+  groups?: StatedGroup[];
+  groups_unit?: string;
   normalized?: { label_en: string; category: SlotCategory };
   categories?: string[];
   categories_normalized?: Array<{ text: string; label_en: string; category: SlotCategory; ratio?: { numerator_en: string; denominator_en: string } }>;
@@ -49,9 +51,33 @@ export interface StudyFrame {
   /** A description's characteristics (study type descriptive): described, never an outcome to model. */
   characteristics?: FrameSlot[];
   time_window?: string;
+  /** The aim is restricted to this level of a variable (a subgroup analysed on its own). */
+  subgroup?: FrameSubgroup;
+  /** Set on an aim written automatically from an aim of a kind this version does not analyse (backend study-framing nearest-answerable). */
+  reformulation?: FrameReformulation;
+  /** Set on an aim of a kind this version does not analyse once it was rewritten: what it became. */
+  reformulated_into?: { rewrites: Array<{ frame_id: string; label: LocalizedText; existing: boolean }>; left_out: number };
   assumptions: string[];
   ambiguities: FrameAmbiguity[];
   status: "ready" | "needs_clarification";
+}
+
+export interface FrameSubgroup {
+  variable: { text: string; label_en: string };
+  level: { kind: "sex"; value: "F" | "M" } | { kind: "condition"; present: boolean };
+  label: LocalizedText;
+}
+
+export type ReformulationRuleId = "effect_modification.overall_effect" | "effect_modification.within_each_level" | "dose_response.use_vs_no_use" | "mediation.total_effect";
+export interface FrameReformulation {
+  from_frame_id: string;
+  original_study_type: StudyType;
+  original_sub_question: string;
+  rules: ReformulationRuleId[];
+  /** What the aim was changed to. */
+  label: LocalizedText;
+  /** What the rewritten aim cannot show. */
+  note: LocalizedText;
 }
 
 export interface StudyFrameSet { schema_version: "1.0.0"; original_question: string; frames: StudyFrame[] }
@@ -81,8 +107,11 @@ export interface StudyVariable {
   operational_definition: string;
   definition?: StudyCondition;
   aggregation?: "first" | "last" | "minimum" | "maximum" | "mean" | "median" | "sum" | "any" | "count";
-  contrast?: { kind: "as_recorded" } | { kind: "binary_presence" } | { kind: "threshold"; operator: "gt" | "gte" | "lt" | "lte"; value: number; unit?: string };
+  contrast?: { kind: "as_recorded" } | { kind: "binary_presence" } | { kind: "threshold"; operator: "gt" | "gte" | "lt" | "lte"; value: number; unit?: string } | { kind: "stated_groups"; groups: StatedGroup[]; unit?: string };
 }
+
+/** One group of a measured value as the researcher stated it (backend research-design StatedGroup). */
+export interface StatedGroup { label: string; lower?: number; lower_inclusive?: boolean; upper?: number; upper_inclusive?: boolean }
 
 export interface StudySpec {
   schema_version: "1.0.0";
@@ -143,7 +172,7 @@ export type PipelineStage = "framing" | "mapping" | "manifest" | "cohort" | "met
 export interface PipelineBlocker { stage: PipelineStage; code: string; message: LocalizedText }
 export interface MappingSummaryVariable {
   role: string; characteristic?: boolean; requested_term: string; status: "resolved" | "needs_confirmation" | "unmapped";
-  selected?: { mapping_id: string; label: string; status: string; table: string; identifiers: number; values: string[] };
+  selected?: { mapping_id: string; label: string; status: string; table: string; identifiers: number; values: string[]; unit?: string; awaiting_clinician_review?: true };
   candidates: Array<{ mapping_id: string; label: string; table: string; status: string }>;
   reason?: string;
 }
@@ -154,6 +183,8 @@ export interface PlanOutcome {
   cohort?: { rows: number; analysis_units: number; excluded_rows: number; exclusion_reasons?: Record<string, number>; cohort_integrity_id: string };
   method_options?: Array<AnalysisMethodOption & { readiness: MethodReadiness }>;
   chosen_method?: string; result?: StudyMethodResult; data_profile?: ColumnProfile[]; quality?: ResultQuality;
+  /** The result in plain words for patients, written with the reports (natural frequencies, an association). */
+  plain_reading?: { zh: string; en: string };
   protocol?: StudyProtocol;
   design_notes?: LocalizedText[];
   covariates_not_modelled?: Array<{ name: string; reason: "switched_off" | "exposure" | "exposure_part" | "mediator" | "not_mapped" | "other" }>;
@@ -204,15 +235,23 @@ export interface QuestionPlanDraft {
   clarifications?: ClarificationRecord[];
   /** Ways on offered for a variable the mapping only partly covers. */
   mapping_clarifications?: MappingClarificationRecord[];
+  /** What the question gives that no aim uses (backend question-plan unused_in_plan). */
+  unused_in_plan?: { numbers: number[]; concepts: string[] };
 }
 
 export interface MappingOption {
   option_id: "define" | "broader" | "stop"; label: LocalizedText;
   proposal?: { definition: import("./variables-types").VariableDefinition; facts: { codes: number; admissions: number; rows: number } };
 }
+/**
+ * `term`: the variable as the plan names it (the key a choice is sent back under); `written`: the researcher's own words when they
+ * differ. `default_option`: the reading taken when nobody chose (the broader concept); a record chosen `by: "default"` is already in
+ * the plan, which states it, and the other ways on stay offered.
+ */
 export interface MappingClarificationRecord {
-  plan_id: string; frame_id: string; role: string; term: string; candidate?: string; uncovered: string[]; options: MappingOption[];
-  chosen?: { option_id: MappingOption["option_id"]; by: "user" | "automatic_first" | "automatic_random" };
+  plan_id: string; frame_id: string; role: string; term: string; written?: string; candidate?: string; uncovered: string[]; options: MappingOption[];
+  default_option?: "broader";
+  chosen?: { option_id: MappingOption["option_id"]; by: "user" | "automatic_first" | "automatic_random" | "default" };
 }
 
 export interface ClarificationOption { option_id: string; label: LocalizedText; question: string; sub_question: string }
@@ -254,6 +293,8 @@ export interface QuestionRunRecord {
   reanalysis_of?: string;
   methods?: Record<string, string>;
   auto_confirm?: boolean;
+  /** How many questions the plan left for the researcher; such a plan waits even when it was started to run automatically. */
+  open_questions?: number;
   lock_id?: string;
   confirmed_by?: "user" | "automatic";
   progress: Array<{ at: string; stage: string; detail?: string }>;

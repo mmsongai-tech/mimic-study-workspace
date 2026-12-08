@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0.0",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "status": "team_reviewed",
   "author": "platform-team",
   "definition_id": "total_calcium",
@@ -11,7 +11,14 @@
   },
   "synonyms": [
     "calcium total",
-    "serum calcium"
+    "serum calcium",
+    "calcium",
+    "blood calcium",
+    "calcium level",
+    "serum calcium level",
+    "血钙",
+    "血清钙",
+    "血钙水平"
   ],
   "meaning": "Total calcium in blood (mg/dL).",
   "items": {

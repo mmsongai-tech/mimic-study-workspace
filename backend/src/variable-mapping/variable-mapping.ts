@@ -21,6 +21,8 @@ export interface VariableSourceReference {
   item_ids?: number[];
   codes?: Array<{ code: string; version: 9 | 10 }>;
   value_filters?: Array<{ column: string; values: string[] }>;
+  /** Rows whose column holds one of these values are left out (a prescription given on the skin or in the eye for a systemic drug class). */
+  excluded_values?: Array<{ column: string; values: string[] }>;
   score_groups?: CodeScoreGroup[];
   /**
    * A recorded amount read as `amount × factor` when the row's item and unit match (e.g. IV fentanyl in mcg → IV morphine
@@ -39,6 +41,8 @@ export interface VariableOperationalDefinition {
   value_rule: string;
   missingness_rule: string;
   category_values?: Array<{ source_value: string; labels: string[] }>;
+  /** The unit the values are recorded in ("mmol/L"); a cut-off written in it can be applied without an aggregate unit profile. */
+  unit?: string;
   /** Physiologically plausible range; recorded values outside it (charting artifacts) are ignored. Bounds are exclusive. */
   valid_range?: { min?: number; max?: number };
   /** A value computed per patient from other variables (a ratio or formula definition): `variables` maps each name of the expression to the concept it reads. */

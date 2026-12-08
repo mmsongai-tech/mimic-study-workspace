@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.0.0",
+  "version": "1.0.0",
+  "status": "team_reviewed",
+  "author": "platform-team",
+  "definition_id": "fibrinogen",
+  "kind": "lab_or_chart",
+  "labels": {
+    "en": "Fibrinogen",
+    "zh": "纤维蛋白原"
+  },
+  "synonyms": [
+    "fibrinogen",
+    "functional fibrinogen",
+    "FIB",
+    "血浆纤维蛋白原"
+  ],
+  "meaning": "Functional fibrinogen in blood (mg/dL).",
+  "items": {
+    "table": "labevents",
+    "item_ids": [
+      51214
+    ],
+    "unit": "mg/dL",
+    "valid_range": {
+      "min": 10,
+      "max": 2000
+    },
+    "aggregation": "first"
+  }
+}

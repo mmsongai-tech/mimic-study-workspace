@@ -8,6 +8,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { AnswerCard, headlineOf, TrustBadge } from "./answer-card";
+import { RewriteNote } from "@/components/detail/rewrite-note";
 import { aimAnchor, ResultSummary } from "./summary-card";
 import { offersQuestionKinds, QuestionKinds } from "@/features/ask/question-kinds";
 import type { DesignOptions, PlanOptionChoice, PlanOutcome, QuestionRunRecord, QuestionRunResult } from "@/lib/api-types";
@@ -84,6 +85,7 @@ export function ResultsView({ record, result, onRewrite }: { record: QuestionRun
             {result.unanswered_frames.map(({ frame, reasons }, index) => (
               <div key={index}>
                 <p className="text-sm font-medium">{frame.sub_question}</p>
+                {frame.reformulation && <p className="text-xs text-muted-foreground">{t.rewrite.fromLine(frame.reformulation.original_sub_question)}</p>}
                 <ul className="list-disc space-y-0.5 pl-5 text-sm text-muted-foreground">
                   {reasons.map((r, i) => (
                     <li key={i}>{r[lang]}</li>
@@ -150,8 +152,10 @@ function ResultAim({
         <div className="flex items-center gap-2">
           <Badge variant="accent">{t.aim} {index + 1}</Badge>
           <span className="text-sm text-muted-foreground">{studyTypeLabel(lang, frame?.study_type)}</span>
+          {frame?.reformulation && <Badge variant="warning">{t.rewrite.badge}</Badge>}
         </div>
         <p className="text-sm font-medium">{sentence}</p>
+        {frame?.reformulation && <RewriteNote reformulation={frame.reformulation} />}
 
         {multi && (() => {
           const done = aim.items.filter((plan) => plan.status === "completed");

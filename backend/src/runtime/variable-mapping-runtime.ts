@@ -41,10 +41,13 @@ export const createConfiguredVariableMappingRuntime = async (input: {
   const embeddingSearch = input.config.variable_mapping.embedding_search;
   // Discoveries made with embedding search on are not reused with it off, and the reverse: switching drops them, as a rules change does.
   repository.invalidateDiscoveries(embeddingSearch.enabled ? `${DISCOVERY_RULES_VERSION}+embedding:${embeddingSearch.model}:${embeddingSearch.neighbours}` : DISCOVERY_RULES_VERSION);
-  await new VariableMappingPackService({
+  const coreSeeding = new VariableMappingPackService({
     pack: new FileVariableMappingPackRepository(new URL("../../../config/mappings/mimic-iv-core.json", import.meta.url)),
     mappings: repository,
-  }).seed();
+  });
+  await coreSeeding.seed();
+  // A built-in entry changed without a raised version keeps the stored old copy; say so instead of answering with it silently.
+  if (coreSeeding.rejected.length) process.stderr.write(`Built-in variable definitions not updated (raise their mapping_version): ${coreSeeding.rejected.join(", ")}\n`);
   // Variable definitions (shared and workspace) are read as further packs, so a researcher's variable resolves like a built-in one.
   const dictionaryIndex = await DictionaryIndex.load(input.config.variable_definitions.dictionary_index_path).catch(() => undefined);
   const corePack = JSON.parse(await readFile(new URL("../../../config/mappings/mimic-iv-core.json", import.meta.url), "utf8")) as { mappings: Array<{ labels: { en: string; zh?: string }; synonyms: string[] }> };
@@ -133,6 +136,7 @@ export const createConfiguredVariableMappingRuntime = async (input: {
         cacheDirectory: input.config.clinical_database.local_evidence_cache_path,
         maxOnlineScanBytes: input.config.clinical_database.local_evidence_max_member_bytes,
         scanTimeoutMs: input.config.clinical_database.local_evidence_scan_timeout_ms,
+        ...(catalog ? { catalog } : {}),
       });
       // The dictionary index answers the large tables (laboratory items, drug labels, codes) that the scan budget refuses.
       return dictionaryIndex ? new IndexedEvidenceProfiler(dictionaryIndex, scanning) : scanning;

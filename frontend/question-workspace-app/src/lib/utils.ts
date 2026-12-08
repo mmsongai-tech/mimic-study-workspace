@@ -16,6 +16,8 @@ export function formatPValue(value: number | null | undefined): string {
   return value < 0.001 ? "<0.001" : Number(value).toFixed(3);
 }
 
-export function formatCount(value: number): string {
-  return value > 0 && value < 10 ? "<10" : value.toLocaleString("en-US");
-}
+/**
+ * A number of patients as the page shows it: the backend's small-count rule itself (1–9 as "<10", 0 as 0), so the page and the
+ * reports can never disagree. The module is dependency-free and bundled into the page.
+ */
+export { formatCount } from "../../../../backend/src/small-counts/index.ts";

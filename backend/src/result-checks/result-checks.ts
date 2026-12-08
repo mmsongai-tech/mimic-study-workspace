@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { formatCount as count } from "../small-counts/index.js";
 
 /**
  * Automatic quality checks on one analysis result. Each check states what was measured, the threshold it was held
@@ -12,7 +13,7 @@ export interface ResultCheck {
   check_id: string;
   status: CheckStatus;
   title: LocalizedText;
-  /** What was observed, already formatted (counts below 10 are shown as "<10"). */
+  /** What was observed, already formatted (patient counts follow the small-count rule of small-counts: 1–9 are shown as "<10"). */
   observed: string;
   /** The rule the observation was held to. */
   expected: string;
@@ -104,7 +105,6 @@ export interface PlanCheckInput {
   result?: { n_input: number; n_analysed: number; estimates: Array<{ measure: string; estimate: number | null; ci_low: number | null; ci_high: number | null; label: string }>; diagnostics: Record<string, unknown> };
 }
 
-const count = (value: number): string => value > 0 && value < 10 ? "<10" : value.toLocaleString("en-US");
 const percent = (value: number): string => `${(value * 100).toFixed(value < 0.1 ? 1 : 0)}%`;
 const fixed = (value: number, digits = 2): string => Number(value).toFixed(digits);
 const RATIO_MEASURES = new Set(["odds_ratio", "hazard_ratio", "risk_ratio", "rate_ratio"]);
@@ -222,11 +222,14 @@ export const checkPlanResult = (input: PlanCheckInput, rules: ResultCheckRules):
   }
 
   // An association estimate whose interval spans two orders of magnitude (or is about zero or infinity) rests on too few patients to say anything.
+  // A ratio without a finite interval diverged (R writes an infinite limit as null), which is the widest interval of all, as the
+  // treatment-effect check above already judges it.
   if (input.intent !== "treatment_effect" && input.intent !== "prediction") {
     const main = input.result?.estimates.find(({ measure, estimate }) => RATIO_MEASURES.has(measure) && estimate !== null && estimate >= 0);
-    if (main && main.ci_low !== null && main.ci_high !== null) {
-      const imprecise = main.ci_low > 0 && main.ci_high / main.ci_low > 100 || main.estimate! < 0.01 || main.estimate! > 100 || !(main.ci_high > main.ci_low);
-      if (imprecise) add({ check_id: "effect_size_plausible", status: "fail", title: { en: "Precision of the estimate", zh: "估计的精确度" }, observed: `${main.label}: ${fixed(main.estimate!)} (${fixed(main.ci_low)}–${fixed(main.ci_high)})`, expected: "an interval narrower than a factor of 100",
+    if (main) {
+      const bounded = main.ci_low !== null && main.ci_high !== null && Number.isFinite(main.ci_low) && Number.isFinite(main.ci_high);
+      const imprecise = !bounded || main.ci_low! > 0 && main.ci_high! / main.ci_low! > 100 || main.estimate! < 0.01 || main.estimate! > 100 || !(main.ci_high! > main.ci_low!);
+      if (imprecise) add({ check_id: "effect_size_plausible", status: "fail", title: { en: "Precision of the estimate", zh: "估计的精确度" }, observed: `${main.label}: ${fixed(main.estimate!)} (${bounded ? `${fixed(main.ci_low!)}–${fixed(main.ci_high!)}` : "no finite interval"})`, expected: "an interval narrower than a factor of 100",
         message: { en: "The interval is so wide that the estimate says nothing: too few patients carry the information.", zh: "区间宽到估计没有意义：携带信息的患者太少。" } });
     }
   }

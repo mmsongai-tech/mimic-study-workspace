@@ -25,6 +25,16 @@
   "smoking",
   "stroke",
   "transient_ischemic_attack",
-  "end_stage_kidney_disease"
+  "end_stage_kidney_disease",
+  "heart_failure_preserved_ef",
+  "heart_failure_reduced_ef",
+  "heart_disease",
+  "obesity",
+  "hyperkalemia",
+  "hypokalemia",
+  "hyponatremia",
+  "hypernatremia",
+  "hypoglycemia",
+  "anemia"
  ]
 }

@@ -207,7 +207,7 @@ export const EXPLANATIONS: Record<string, Explanation> = {
     { zh: "患者流程", en: "Patient flow" },
     { zh: "从评估的全部住院（或 ICU 入住）开始，逐步列出排除的人数与原因，直到进入分析的人数。", en: "Starts from every admission (or ICU stay) assessed and lists who was excluded and why, down to the patients analysed." },
     { zh: "让读者知道结论适用于哪些人，以及排除是否可能带来偏倚。", en: "It tells the reader who the conclusion applies to and whether exclusions could bias it." },
-    { zh: "留意“进入队列”与“模型实际纳入”的差别：后者是完整数据的人数。", en: "Note the gap between the cohort and the patients the model actually used (those with complete data)." },
+    { zh: "留意“进入队列”与“模型实际纳入”的差别：后者是完整数据的人数。少于 10 的人数显示为“<10”（0 仍为 0）；把两个显示出来的总数相减仍可能算出它，分享时请留意。", en: "Note the gap between the cohort and the patients the model actually used (those with complete data). Any count below 10 is shown as “<10” (zero as 0); subtracting two totals that are shown can still give it, so keep this in mind when sharing." },
   ),
   baseline_table: e(
     { zh: "基线表（Table 1）", en: "Baseline table (Table 1)" },
@@ -256,6 +256,36 @@ export const EXPLANATIONS: Record<string, Explanation> = {
     { zh: "把剂量分成四等份，每一份与最低剂量组比较。", en: "Splits dose into four equal parts and compares each with the lowest-dose group." },
     { zh: "不依赖曲线形状，便于向临床解释。", en: "Does not depend on a fitted curve and is easy to explain clinically." },
     { zh: "区间包含 0 的组与最低组没有明确差异。", en: "A group whose interval includes 0 does not clearly differ from the lowest group." },
+  ),
+  "group_outcomes.png": e(
+    { zh: "各组结局", en: "Outcome by group" },
+    { zh: "是/否结局画成每组的发生比例（竖线为 95% 置信区间）；数值结局画成箱线图（箱为中位数和四分位距，菱形为均值）。", en: "A yes/no outcome as each group's percentage (the line is the 95% confidence interval); a measured outcome as box plots (the box is the median and IQR, the diamond the mean)." },
+    { zh: "报告里可以直接引用，和上方各组表格的数字一致。", en: "Can be quoted in a report; it shows the same numbers as the group table above." },
+    { zh: "未校正其他差异：两组的不同可能来自年龄、病情等。", en: "Not adjusted: a difference between groups may come from age, severity and other differences." },
+  ),
+  "description.png": e(
+    { zh: "患者特征", en: "Patient characteristics" },
+    { zh: "每个特征一个小图：是/否特征画比例（含 95% 置信区间），分类特征画各类比例，数值特征画箱线图；有分组时按组并列。", en: "One small panel per characteristic: a yes/no one as a percentage (with its 95% CI), a categorical one as each category's share, a measured one as box plots; side by side by group when grouped." },
+    { zh: "一眼看出各组患者有何不同。", en: "Shows at a glance how the groups' patients differ." },
+    { zh: "最多画 9 个特征，全部数字见表格。", en: "At most nine characteristics are drawn; every number is in the tables." },
+  ),
+  "kaplan_meier.png": e(
+    { zh: "生存曲线", en: "Survival curves" },
+    { zh: "每组随时间仍未发生结局的比例（Kaplan-Meier 曲线）。", en: "The share of each group still free of the outcome over time (Kaplan-Meier curves)." },
+    { zh: "看出两组的差别何时出现、是否持续。", en: "Shows when a difference between groups appears and whether it lasts." },
+    { zh: "曲线末端人数少，尾部不稳定。", en: "Few patients remain at the end, so the tail is unstable." },
+  ),
+  "roc.png": e(
+    { zh: "ROC 曲线", en: "ROC curve" },
+    { zh: "模型在测试集上区分发生与未发生结局患者的能力，曲线下面积即 AUC。", en: "How well the model separates patients with and without the outcome on the test set; the area under the curve is the AUC." },
+    { zh: "AUC 等于 0.5 时相当于随机猜测，越接近 1 越好。", en: "An AUC of 0.5 is a coin toss; closer to 1 is better." },
+    { zh: "只在本院数据内验证。", en: "Validated only within this hospital's data." },
+  ),
+  "calibration.png": e(
+    { zh: "校准图", en: "Calibration plot" },
+    { zh: "模型预测的风险与实际发生比例的对比。", en: "Predicted risk against the share that actually had the outcome." },
+    { zh: "点贴近对角线说明预测的风险数值可信。", en: "Points near the diagonal mean the predicted risks can be taken at face value." },
+    { zh: "高风险区人数少时点会偏离。", en: "Points stray where few patients have high predicted risk." },
   ),
   design_variables: e(
     { zh: "设计与变量", en: "Design and variables" },

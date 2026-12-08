@@ -1,0 +1,37 @@
+{
+  "schema_version": "1.0.0",
+  "version": "1.0.1",
+  "status": "team_reviewed",
+  "author": "platform-team",
+  "definition_id": "nt_probnp",
+  "kind": "lab_or_chart",
+  "labels": {
+    "en": "NT-proBNP",
+    "zh": "N末端B型利钠肽原"
+  },
+  "synonyms": [
+    "NT-proBNP",
+    "NTproBNP",
+    "N-terminal pro-B-type natriuretic peptide",
+    "BNP",
+    "B-type natriuretic peptide",
+    "brain natriuretic peptide",
+    "B型利钠肽",
+    "脑钠肽",
+    "利钠肽",
+    "NT-proBNP水平"
+  ],
+  "meaning": "N-terminal pro-B-type natriuretic peptide in blood (pg/mL). MIMIC-IV records NT-proBNP; a question about BNP is answered with NT-proBNP.",
+  "items": {
+    "table": "labevents",
+    "item_ids": [
+      50963
+    ],
+    "unit": "pg/mL",
+    "valid_range": {
+      "min": 0,
+      "max": 100000
+    },
+    "aggregation": "first"
+  }
+}

@@ -118,6 +118,18 @@ test("a definition a researcher saved resolves at once, and its status stays vis
   assert.equal(result.candidates[0]!.requires_clinician_confirmation, false);
 });
 
+test("a definition no clinician has reviewed says so, team-reviewed included, though a team-reviewed one runs as validated", async () => {
+  const { awaitingClinicianReview } = await import("../index.js");
+  const byStatus = (status: VariableDefinition["status"]) => compileDefinition({ ...anionGap, status }, index);
+  assert.equal(byStatus("team_reviewed").status, "validated", "the run trust of a team-reviewed definition is unchanged");
+  assert.equal(awaitingClinicianReview(byStatus("team_reviewed")), true);
+  assert.equal(awaitingClinicianReview(byStatus("researcher_defined")), true);
+  assert.equal(awaitingClinicianReview(byStatus("clinician_confirmed")), false);
+  assert.equal(awaitingClinicianReview(byStatus("validated")), false);
+  const seeded = { ...byStatus("team_reviewed"), mapping_id: "lab.anion_gap.v1" };
+  assert.equal(awaitingClinicianReview(seeded), false, "only a variable definition carries this note");
+});
+
 test("a laboratory item over the scan budget is profiled from the dictionary index, and an unknown item falls back to the scan", async () => {
   const { IndexedEvidenceProfiler } = await import("../index.js");
   const compiled = compileDefinition(anionGap, index);
@@ -190,4 +202,14 @@ test("a drafted definition is dropped once the pack names the same thing, and a 
   const drugs = new DictionaryIndex({ schema_version: "1.0.0", sections: { lab: [], item: [], diagnosis: [], procedure: [], drug: [{ label: "Enoxaparin (Low Molecular Weight)", rows: 9000, admissions: 9000 }, { label: "Magnesium Sulfate", rows: 9000, admissions: 9000 }] } });
   assert.equal(proposeDrugDefinition(drugs, "Weight"), undefined);
   assert.equal(proposeDrugDefinition(drugs, "intravenous magnesium sulfate")!.definition.author, DRAFT_AUTHOR);
+});
+
+test("a valid range is open (a value on a bound is ignored as an artifact), so legitimate values must lie strictly inside it", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const inside = (range: { min?: number; max?: number } | undefined, value: number): boolean => !range || ((range.min === undefined || value > range.min) && (range.max === undefined || value < range.max));
+  const range = async (id: string) => (JSON.parse(await readFile(new URL(`../../../../config/variables/${id}.json`, import.meta.url), "utf8")) as { items: { valid_range?: { min?: number; max?: number } } }).items.valid_range;
+  // Every GCS score MIMIC-IV charts, an intubated patient's verbal 1 included.
+  for (const [id, scores] of [["gcs_eye", [1, 2, 3, 4]], ["gcs_verbal", [1, 2, 3, 4, 5]], ["gcs_motor", [1, 2, 3, 4, 5, 6]]] as const) for (const score of scores) assert.ok(inside(await range(id), score), `${id} ${score}`);
+  // Quantities that are often exactly 0.
+  for (const id of ["eosinophil_percentage", "lymphocyte_percentage", "monocyte_percentage", "neutrophil_percentage", "troponin_t", "c_reactive_protein"]) assert.ok(inside(await range(id), 0), id);
 });

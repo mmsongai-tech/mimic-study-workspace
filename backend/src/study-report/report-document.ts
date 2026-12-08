@@ -1,9 +1,14 @@
 import { restateWindows } from "../research-design/index.js";
 import { restateAssumptions } from "../study-framing/index.js";
 import { patientFlow } from "./patient-flow.js";
-import { notReliablyEstimable, planHeadline } from "../question-pipeline/index.js";
+import { plainReading } from "./plain-reading.js";
+import { groupNameZh } from "./chinese-rendering.js";
+import { methodsText } from "./methods-text.js";
+import { headlineEValue, notReliablyEstimable, planHeadline } from "../question-pipeline/index.js";
+import { formatCount } from "../small-counts/index.js";
+import { PATIENT_COUNT_DIAGNOSTICS } from "../study-analysis/index.js";
 import type { CovariateNotModelled, PlanOutcome, QuestionRunResult } from "../question-pipeline/index.js";
-import { assumptionText, buildDemographicNames, buildLabeler, characteristicDefinition, checkText, covariateList, estimateLabel, exposureDefinition, figureCaption, localizeNames, mappingStatusLabel, outcomeDefinition, roleLabel, tableCaption, timeZeroText, variableLabel, warningText, type ZhLabeler } from "./chinese-rendering.js";
+import { assumptionText, assumptionTextEn, buildDemographicNames, buildLabeler, characteristicDefinition, checkText, covariateList, estimateLabel, exposureDefinition, figureCaption, localizeNames, mappingStatusLabel, outcomeDefinition, roleLabel, tableCaption, timeZeroText, variableLabel, warningText, type ZhLabeler } from "./chinese-rendering.js";
 
 export type ReportLanguage = "zh" | "en";
 export type ReportBlock =
@@ -37,12 +42,17 @@ const T = {
     zh: "研究原型：结果未经临床审核或外部验证，仅为观察性关联，不能作为临床决策依据；结果来自 MIMIC-IV，只能与持有 PhysioNet 授权的人员分享。",
     en: "Research prototype: results have not been reviewed by clinicians or validated externally; they are observational associations, not a basis for clinical decisions. Results come from MIMIC-IV and may be shared only with people who hold PhysioNet credentialed access.",
   },
+  // The small-count rule (backend/src/small-counts), printed under the notice so a reader knows what is hidden and what is not.
+  smallCounts: {
+    zh: "小数字：少于 10 的人数（患者、住院、事件、配对等）一律显示为“<10”，0 仍显示为 0。报告没有做互补隐藏：把两个显示出来的总数相减，或用百分比乘以总人数，仍可能算出被隐藏的小数字，分享时请留意。",
+    en: "Small numbers: any count below 10 (patients, admissions, events, matched pairs) is shown as “<10”, and zero as 0. The report does not hide the other numbers such a count can be worked out from (no complementary suppression): subtracting two totals that are shown, or multiplying a percentage by its total, can still give it, so keep this in mind when sharing.",
+  },
 } as const;
 
 const zhLang = (language: ReportLanguage): boolean => language === "zh";
 const CHECK_STATUS: Record<string, { zh: string; en: string }> = { pass: { zh: "通过", en: "pass" }, warn: { zh: "警告", en: "warning" }, fail: { zh: "未通过", en: "fail" } };
 /** What a result cannot be read as, generated from the plan's own checks and data sources so no number appears without its limits. */
-const readingLimits = (plan: PlanOutcome, language: ReportLanguage): string[] => {
+const readingLimits = (plan: PlanOutcome, language: ReportLanguage, labeler?: ZhLabeler): string[] => {
   const zh = language === "zh"; const limits: string[] = [];
   const failed = plan.quality?.checks.filter(({ status }) => status === "fail") ?? [];
   const statusOf = (id: string) => plan.quality?.checks.find(({ check_id }) => check_id === id)?.status;
@@ -64,8 +74,12 @@ const readingLimits = (plan: PlanOutcome, language: ReportLanguage): string[] =>
   if (statusOf("prediction_coverage") === "warn") limits.push(zh ? "模型只用了具有全部预测因子的少数患者，性能不适用于其他患者。" : "The model used only the minority of patients with every predictor, so its performance does not apply to the others.");
   if (statusOf("missing_data") === "warn" && statusOf("prediction_coverage") === undefined) limits.push(zh ? "较多患者因缺失被排除，结果可能与目标人群不同。" : "Many patients were excluded for missing values, so the result may differ from the target population.");
   if (statusOf("severity_adjustment") === "warn") limits.push(zh ? "没有校正病情严重度，病情重者更常用或更少用该药会影响结果。" : "Illness severity was not adjusted for; sicker patients being more or less likely to receive the drug affects the result.");
-  const evalue = plan.result?.tables.sensitivity?.[0];
-  if (evalue && typeof evalue.e_value === "number") limits.push(zh ? `E 值 ${evalue.e_value}：需要一个与暴露和结局的风险比关联各约 ${evalue.e_value} 倍的未测量混杂，才能完全解释该估计。` : `E-value ${evalue.e_value}: an unmeasured confounder associated with both exposure and outcome by a risk ratio of about ${evalue.e_value} would be needed to explain this estimate away.`);
+  // The headline estimate's own E-value, named by that estimate; none when the headline is withheld or has no E-value.
+  const evalue = headlineEValue(plan);
+  if (evalue) {
+    const named = zh && labeler ? estimateLabel(evalue.label, labeler) : evalue.label;
+    limits.push(zh ? `E 值 ${evalue.e_value}（${named}）：需要一个与暴露和结局的风险比关联各约 ${evalue.e_value} 倍的未测量混杂，才能完全解释该估计。` : `E-value ${evalue.e_value} (${named}): an unmeasured confounder associated with both exposure and outcome by a risk ratio of about ${evalue.e_value} would be needed to explain this estimate away.`);
+  }
   return limits;
 };
 
@@ -124,7 +138,7 @@ const headline = (plan: PlanOutcome, language: ReportLanguage, labeler?: ZhLabel
     const patients = plan.cohort?.rows ?? plan.result?.n_input ?? 0;
     const rows = headed.estimates.slice(0, 6).map((row) => `${label({ label: row.label.replace(/ \(overall\)$/u, "") })} ${shown(row)}`);
     const more = headed.estimates.length > 6 ? (zh ? `；另 ${headed.estimates.length - 6} 项见下表` : `; ${headed.estimates.length - 6} more below`) : "";
-    return zh ? `共 ${patients.toLocaleString("en-US")} 例患者${rows.length ? `：${rows.join("；")}${more}` : ""}。` : `${patients.toLocaleString("en-US")} patients${rows.length ? `: ${rows.join("; ")}${more}` : ""}.`;
+    return zh ? `共 ${formatCount(patients)} 例患者${rows.length ? `：${rows.join("；")}${more}` : ""}。` : `${formatCount(patients)} patients${rows.length ? `: ${rows.join("; ")}${more}` : ""}.`;
   }
   if (headed.kind === "prediction") {
     if (!headed.auc) return zh ? "无主要估计值。" : "No primary estimate.";
@@ -174,6 +188,11 @@ const planBlocks = (plan: PlanOutcome, result: QuestionRunResult, language: Repo
   const labeler = buildLabeler(result.frame_set.frames);
   const demographic = buildDemographicNames(result.frame_set.frames);
   const frame = result.frame_set.frames.find(({ frame_id }) => frame_id === plan.frame_id);
+  // An aim written automatically from a part of the question this version does not analyse says so first, with what it cannot show.
+  const rewrite = frame?.reformulation;
+  if (rewrite) blocks.push({ kind: "paragraph", text: zh
+    ? `自动改写：原问题中的“${rewrite.original_sub_question}”（${STUDY_TYPE[rewrite.original_study_type]!.zh}）本版本不做此类分析，改为${rewrite.label.zh}。${rewrite.note.zh}`
+    : `Rewritten automatically: “${rewrite.original_sub_question}” (${STUDY_TYPE[rewrite.original_study_type]!.en}) is a kind of analysis this version does not do, so it was changed to: ${rewrite.label.en}. ${rewrite.note.en}` });
   blocks.push({ kind: "heading", level: 3, text: T.design[language] });
   // A description has a grouping instead of an exposure and comparator, characteristics instead of an outcome, and Table 1 variables instead of adjustment.
   if (frame?.study_type === "descriptive") blocks.push({ kind: "table", columns: zh ? ["要素", "定义"] : ["Element", "Definition"], rows: [
@@ -204,7 +223,7 @@ const planBlocks = (plan: PlanOutcome, result: QuestionRunResult, language: Repo
     : `${exclusion.variable} excludes the groups that overlap the exposure “${exclusion.because_of}” (${exclusion.removed_groups.join(", ")}), so the exposure is not adjusted for itself.` });
   // The sentences say the windows the plan ran with, also for a plan compiled before they were restated (study-framing).
   const assumptions = restateAssumptions(spec).assumptions ?? [];
-  if (assumptions.length) { blocks.push({ kind: "paragraph", text: `${T.assumptions[language]}:` }, { kind: "list", items: zh ? assumptions.map((sentence) => assumptionText(sentence, labeler)) : assumptions }); }
+  if (assumptions.length) { blocks.push({ kind: "paragraph", text: `${T.assumptions[language]}:` }, { kind: "list", items: assumptions.map((sentence) => zh ? assumptionText(sentence, labeler) : assumptionTextEn(sentence)) }); }
 
   if (plan.mapping?.length) {
     blocks.push({ kind: "heading", level: 3, text: T.mapping[language] });
@@ -247,7 +266,8 @@ const planBlocks = (plan: PlanOutcome, result: QuestionRunResult, language: Repo
       for (const key of ["outcome_before_landmark", "outcome_before_prediction_time"]) REASON[key] = { zh: `${REASON[key]!.zh}（包括同次住院入 ICU 之前）`, en: `${REASON[key]!.en} (including earlier in the same admission, before the ICU stay)` };
     }
     // Patient flow: each exclusion step in order, then the cohort, then the model's complete-case step and the patients it used.
-    const count = (value: number): string => value.toLocaleString("en-US");
+    // Every number, the ones derived by subtraction (remaining) included, follows the small-count rule.
+    const count = formatCount;
     const steps = patientFlow(plan.cohort).map(({ key, removed, remaining }) => zh ? `排除（${REASON[key]?.zh ?? key}）：${count(removed)} → 剩余 ${count(remaining)}` : `Excluded (${REASON[key]?.en ?? key}): ${count(removed)} → remaining ${count(remaining)}`);
     const modelRemoved = plan.cohort.exclusion_reasons?.incomplete_model_variables;
     const modelStep = modelRemoved ? [zh ? `排除（${REASON.incomplete_model_variables!.zh}）：${count(modelRemoved)}` : `Excluded (${REASON.incomplete_model_variables!.en}): ${count(modelRemoved)}`] : [];
@@ -266,10 +286,16 @@ const planBlocks = (plan: PlanOutcome, result: QuestionRunResult, language: Repo
       rows: plan.method_options.map((option, index) => [`${index === 0 ? (zh ? "推荐" : "Recommended") : `${zh ? "备选" : "Alternative"} ${index}`}${option.method_id === plan.chosen_method ? (zh ? "（已采用）" : " (used)") : ""}`, option.label[language], option.when_preferred[language], option.readiness.available ? (zh ? "是" : "yes") : option.readiness.reasons.map((reason) => reason[language]).join(" ")]) });
   }
   const run = plan.result;
+  // A methods paragraph to paste into a report, from the locked protocol and what the method that ran did.
+  const methods = methodsText(plan, language, labeler);
+  if (methods) blocks.push({ kind: "paragraph", text: `${zh ? "可直接引用的方法描述：" : "Methods text (to paste into a report): "}${methods}` });
   if (run && run.status === "completed") {
     blocks.push({ kind: "heading", level: 3, text: T.results[language] });
     blocks.push({ kind: "paragraph", text: `${headline(plan, language, labeler)}${checkVerdict(plan, language)}` });
-    blocks.push({ kind: "paragraph", text: zh ? "解读边界：" : "How far to read it:" }, { kind: "list", items: readingLimits(plan, language) });
+    // Wording a doctor can read to a patient: natural frequencies, everyday words, an association.
+    const reading = plainReading(plan, frame, labeler);
+    if (reading) blocks.push({ kind: "paragraph", text: `${zh ? "通俗解读（可读给患者听）：" : "In plain words (can be read to a patient): "}${reading[language]}` });
+    blocks.push({ kind: "paragraph", text: zh ? "解读边界：" : "How far to read it:" }, { kind: "list", items: readingLimits(plan, language, labeler) });
     if (plan.quality) blocks.push({ kind: "table", caption: `${T.checks[language]} (${zh ? "规则版本" : "rules"} ${plan.quality.rules_version})`, columns: zh ? ["结果", "核查项", "观察值", "标准", "含义"] : ["Result", "Check", "Observed", "Rule", "What it means"],
       rows: plan.quality.checks.map((check) => [CHECK_STATUS[check.status]![language], check.title[language], zh ? checkText(check.observed, labeler) : check.observed, zh ? checkText(check.expected, labeler) : check.expected, check.message[language]]) });
     blocks.push({ kind: "table", columns: zh ? ["估计", "指标", "估计值", "95% CI", "P 值"] : ["Estimate", "Measure", "Value", "95% CI", "P"],
@@ -289,15 +315,28 @@ const planBlocks = (plan: PlanOutcome, result: QuestionRunResult, language: Repo
       blocks.push({ kind: "table", caption: `${T.table1[language]}${zh ? "（连续变量：均值(标准差); 中位数[四分位距]；分类变量：n(%)）" : " (continuous: mean (SD); median [IQR]; categorical: n (%))"}${frame?.study_type === "descriptive" ? (zh ? "；每个变量在有记录的患者中描述，缺失列为无记录人数" : "; each variable among the patients with a recorded value, the missing column counting the others") : ""}`, columns: keys.map(columnName), rows: table1.map((row) => keys.map((key) => key === "variable" && zh ? estimateLabel(cell(row[key]), labeler) : cell(row[key]))) });
     }
     const diagnostics = Object.entries(run.diagnostics).filter(([, value]) => typeof value === "number" || typeof value === "string");
-    if (diagnostics.length) blocks.push({ kind: "heading", level: 3, text: T.diagnostics[language] }, { kind: "table", columns: zh ? ["诊断项", "值"] : ["Diagnostic", "Value"], rows: diagnostics.map(([key, value]) => [key, cell(value)]) });
-    const evalues = run.tables.sensitivity;
+    const diagnosticValue = (key: string, value: unknown): string => typeof value === "number" && (PATIENT_COUNT_DIAGNOSTICS as readonly string[]).includes(key) ? formatCount(value) : cell(value);
+    if (diagnostics.length) blocks.push({ kind: "heading", level: 3, text: T.diagnostics[language] }, { kind: "table", columns: zh ? ["诊断项", "值"] : ["Diagnostic", "Value"], rows: diagnostics.map(([key, value]) => [key, diagnosticValue(key, value)]) });
+    // A result that is not reliably estimable has its headline withheld, and with it the E-values and figures that describe it.
+    const withheld = notReliablyEstimable(plan);
+    const evalues = withheld ? undefined : run.tables.sensitivity;
+    if (withheld && (run.tables.sensitivity?.length || run.figures.length)) blocks.push({ kind: "paragraph", text: zh ? "该结果无法可靠估计，因此不列出它的 E 值和图。" : "This result is not reliably estimable, so its E-values and figures are not shown." });
     if (evalues?.length) blocks.push({ kind: "table", caption: zh ? "稳健性：E 值（未测量混杂要在风险比尺度上与暴露和结局各有多强的关联，才能把估计完全解释掉；E 值越大越稳健，区间 E 值为 1 表示区间已包含无效应）" : "Robustness: E-value (how strongly an unmeasured confounder would have to be associated with both exposure and outcome, on the risk-ratio scale, to explain the estimate away; a larger value is more robust, and an interval E-value of 1 means the interval already includes no effect)",
       columns: zh ? ["估计", "E 值（点估计）", "E 值（区间边界）"] : ["Estimate", "E-value (estimate)", "E-value (interval limit)"], rows: evalues.map((row) => [zh ? estimateLabel(cell(row.estimate), labeler) : cell(row.estimate), cell(row.e_value), cell(row.e_value_ci)]) });
+    // The outcome in each group, as a report table: events and percent, or mean and median.
+    const groups = run.tables.group_outcomes;
+    if (groups?.length) {
+      const HEAD: Record<string, { zh: string; en: string }> = { group: { zh: "组别", en: "Group" }, n: { zh: "人数", en: "Patients" }, events: { zh: "发生人数", en: "Events" }, percent: { zh: "比例 (95% CI)", en: "Percent (95% CI)" }, mean: { zh: "均值 (95% CI)", en: "Mean (95% CI)" }, median: { zh: "中位数 [四分位距]", en: "Median [IQR]" } };
+      const keys = Object.keys(groups[0]!);
+      const outcomeName = spec.outcome?.name ?? "";
+      blocks.push({ kind: "table", caption: zh ? `各组的${estimateLabel(outcomeName, labeler)}` : `${outcomeName} by group`, columns: keys.map((key) => HEAD[key]?.[language] ?? key),
+        rows: groups.map((row) => keys.map((key) => key === "group" && zh ? groupNameZh(cell(row[key]), labeler) : cell(row[key]))) });
+    }
     for (const table of ["balance", "number_at_risk", "median_survival", "selected_predictors"] as const) {
       const rows = run.tables[table];
       if (rows?.length) blocks.push({ kind: "table", caption: zh ? tableCaption(table) : table.replaceAll("_", " "), columns: Object.keys(rows[0]!), rows: rows.map((row) => Object.values(row).map(cell)) });
     }
-    for (const figure of run.figures) blocks.push({ kind: "figure", path: `${run.output_dir}/${figure.file}`, caption: zh ? figureCaption(figure.title, labeler) : figure.title });
+    for (const figure of withheld ? [] : run.figures) blocks.push({ kind: "figure", path: `${run.output_dir}/${figure.file}`, caption: zh ? figureCaption(figure.title, labeler) : figure.title });
     if (run.warnings.length) blocks.push({ kind: "heading", level: 3, text: T.warnings[language] }, { kind: "list", items: zh ? run.warnings.map((warning) => warningText(warning, labeler)) : run.warnings });
   }
   if (plan.blockers.length) {
@@ -312,6 +351,7 @@ export const buildReportDocument = (result: QuestionRunResult, language: ReportL
   const blocks: ReportBlock[] = [
     { kind: "heading", level: 1, text: T.title[language] },
     { kind: "paragraph", text: T.notice[language] },
+    { kind: "paragraph", text: T.smallCounts[language] },
     { kind: "paragraph", text: `${T.question[language]}: ${result.question}` },
     { kind: "heading", level: 2, text: T.summary[language] },
     { kind: "paragraph", text: zh

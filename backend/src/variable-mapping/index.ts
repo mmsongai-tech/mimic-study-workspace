@@ -23,4 +23,7 @@ export * from "./mapping-candidate-review.js";
 export * from "./openai-compatible-mapping-candidate-reviewer.js";
 export * from "./derived-variable-mapping.js";
 export * from "./drug-class-catalog.js";
-export { contentWords, DISCOVERY_RULES_VERSION, entryCarriesRequest, uncoveredWords } from "./match-fidelity.js";
+export { contentWords, DISCOVERY_RULES_VERSION, entryCarriesRequest, qualifierGap, uncoveredHan, uncoveredWords } from "./match-fidelity.js";
+export type { QualifierGap, QualifierGapBasis } from "./match-fidelity.js";
+export { conversionNote, cutOffConversion, normalizeUnit } from "./unit-conversion.js";
+export type { CutOffConversion } from "./unit-conversion.js";

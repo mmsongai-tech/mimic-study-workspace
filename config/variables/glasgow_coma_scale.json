@@ -1,0 +1,34 @@
+{
+  "schema_version": "1.0.0",
+  "version": "1.0.0",
+  "status": "team_reviewed",
+  "author": "platform-team",
+  "definition_id": "glasgow_coma_scale",
+  "kind": "formula",
+  "labels": {
+    "en": "Glasgow Coma Scale",
+    "zh": "格拉斯哥昏迷评分"
+  },
+  "synonyms": [
+    "GCS",
+    "GCS score",
+    "Glasgow coma score",
+    "GCS total",
+    "admission GCS",
+    "GCS评分",
+    "GCS总分",
+    "入院GCS",
+    "入院GCS评分",
+    "格拉斯哥昏迷量表",
+    "昏迷评分"
+  ],
+  "meaning": "Total Glasgow Coma Scale (3–15): eye + verbal + motor, each the first value charted in the window; an intubated patient's verbal response is charted as 1, so the total is lower than in validated scoring.",
+  "formula": {
+    "expression": "eye + verbal + motor",
+    "variables": {
+      "eye": "gcs_eye",
+      "verbal": "gcs_verbal",
+      "motor": "gcs_motor"
+    }
+  }
+}

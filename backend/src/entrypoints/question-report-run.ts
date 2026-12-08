@@ -1,6 +1,6 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
-import { diagnosisFingerprint, LocalExecutionGraphRunner } from "../clinical-data/index.js";
+import { LocalExecutionGraphRunner } from "../clinical-data/index.js";
 import { CLARIFY_POLICIES, FileReadingCatalogRepository, type ClarifyPolicy } from "../question-clarification/index.js";
 import { assessFrame, assessOutcomeComponents, FileLimitationKnowledgeBaseRepository, limitationSentences, matchLimitations } from "../mimic-limitations/index.js";
 import { OpenAiCompatibleStructuredChatClient } from "../model-output/index.js";
@@ -12,8 +12,9 @@ import { buildConceptFinder, CachedSlotNormalizer, drugNamesIn, populationConcep
 import { writeQuestionReports } from "../study-report/index.js";
 import { FileResultCheckRulesRepository } from "../result-checks/index.js";
 import { RunProgressFile } from "../question-workspace/index.js";
-import { FileDrugClassRepository, ingredientFor, matchDrugClass, OpenAiCompatibleClinicalTermExpander, TERM_EXPANSION_RULES_VERSION } from "../variable-mapping/index.js";
+import { FileDrugClassRepository, ingredientFor, matchDrugClass, withoutUseWords, OpenAiCompatibleClinicalTermExpander, TERM_EXPANSION_RULES_VERSION, treatmentSubstance } from "../variable-mapping/index.js";
 import { FROZEN_ACCEPTANCE_QUESTIONS } from "./frozen-acceptance-questions.js";
+import { currentLayer } from "./derived-layer-expected.js";
 
 /** Every clinical concept a question can name: the pack's diagnoses, measurements, drugs and scores and the drug catalogue's classes and ingredients. */
 const namedConcepts = async (drugClasses: Awaited<ReturnType<FileDrugClassRepository["load"]>>): Promise<NamedConcept[]> => {
@@ -32,15 +33,6 @@ const namedConcepts = async (drugClasses: Awaited<ReturnType<FileDrugClassReposi
   return [...fromPack, ...fromClasses, ...ingredients, ...defined];
 };
 
-/** The derived layer must come from the diagnosis definitions in use; this is what the platform expects it to record. */
-const currentLayer = async (): Promise<{ fingerprint: string; items: number[] }> => {
-  const read = async <T>(path: string): Promise<T> => JSON.parse(await readFile(new URL(path, import.meta.url), "utf8")) as T;
-  const pack = await read<{ mappings: Array<{ concept_id: string; sources: Array<{ kind: string; schema?: string; item_ids?: number[]; codes?: Array<{ code: string; version: number }> }> }> }>("../../../config/mappings/mimic-iv-core.json");
-  const { order } = await read<{ order: string[] }>("../../../config/derived/diagnosis-order.json");
-  const fingerprint = diagnosisFingerprint(order, pack.mappings.filter((entry) => entry.sources[0]?.kind === "diagnosis_code" && entry.sources[0].codes?.length).map((entry) => ({ concept_id: entry.concept_id, codes: entry.sources[0]!.codes! })));
-  const items = [...new Set(pack.mappings.filter((entry) => entry.sources[0]?.schema === "mimiciv_derived").flatMap((entry) => entry.sources[0]!.item_ids ?? []))].sort((a, b) => a - b);
-  return { fingerprint, items };
-};
 
 // Runs one research question end to end on the local MIMIC-IV archive with a local model and writes bilingual reports.
 // Usage: MIMIC_LOCAL_ARCHIVE=/path/mimic-iv-3.1.zip node --import tsx backend/src/entrypoints/question-report-run.ts
@@ -98,20 +90,34 @@ const main = async (): Promise<void> => {
   // A phrase that names a drug class in the catalog ("SAMA", "β2受体激动剂", "ARB") is normalised to that class by rule, not by the
   // small model, which has turned such abbreviations and drug names into unrelated labels (奥美沙坦, olmesartan, became omeprazole).
   const drugClasses = await new FileDrugClassRepository(new URL("../../../config/drug-classes/drug-classes.json", import.meta.url)).load();
+  const concepts = await namedConcepts(drugClasses);
+  // A drug the concept pack names in Chinese or by another name ("去甲肾上腺素", "levophed") is as known as a catalogued ingredient.
+  // "去甲肾上腺素使用", "norepinephrine use": how the drug was given is not part of its name.
+  const packDrug = (text: string): string | undefined => {
+    const lookup = (value: string): string | undefined => { const wanted = value.normalize("NFKC").trim().toLowerCase(); return wanted ? concepts.find((concept) => concept.category === "medication" && [concept.label, ...concept.names].some((name) => name.normalize("NFKC").trim().toLowerCase() === wanted))?.label : undefined; };
+    return lookup(text) ?? lookup(withoutUseWords(text));
+  };
   const classAwareNormalizer = { normalize: async (input: { text: string; role: string }) => {
     const named = ["exposure", "covariate", "predictor"].includes(input.role);
-    const drugClass = named ? matchDrugClass(drugClasses, input.text) : undefined;
+    // A list in brackets after a class names its members ("β受体阻断剂（美托洛尔、比索洛尔）"): the class itself is what is looked up.
+    const head = input.text.replace(/\s*[（(][^）)]*[）)]\s*$/u, "").trim() || input.text;
+    // A substance that is also a laboratory value (albumin) is not read as the drug here: the framing decides by the question's design
+    // (treatment_substance), so "入院白蛋白与死亡" stays the albumin level.
+    const measured = named && Boolean(treatmentSubstance(drugClasses, input.text) ?? treatmentSubstance(drugClasses, head));
+    const drugClass = named && !measured ? matchDrugClass(drugClasses, input.text) ?? matchDrugClass(drugClasses, head) : undefined;
     if (drugClass) return { label_en: drugClass.labels.en, category: "medication" as const, source: "catalog" as const };
     // A drug named in Chinese or by an alternative name ("奥美沙坦", "salbutamol") is looked up, never translated by the model.
-    const ingredient = named ? ingredientFor(drugClasses, input.text) : undefined;
+    const ingredient = named && !measured ? ingredientFor(drugClasses, input.text) : undefined;
     if (ingredient) return { label_en: `${ingredient[0]!.toUpperCase()}${ingredient.slice(1)}`, category: "medication" as const, source: "catalog" as const };
+    const known = named ? packDrug(input.text) ?? packDrug(head) : undefined;
+    if (known) return { label_en: known, category: "medication" as const, source: "catalog" as const };
     const translated = await normalizer.normalize(input);
     // A model label that is itself a catalogued class or ingredient is as good as a catalog lookup.
     return { ...translated, source: named && translated.category === "medication" && (matchDrugClass(drugClasses, translated.label_en) || ingredientFor(drugClasses, translated.label_en)) ? "catalog" as const : "model" as const };
   } };
-  const concepts = await namedConcepts(drugClasses);
   const formulas = await loadFormulaCatalog({ stores: [new VariableDefinitionStore(config.variable_definitions.shared_directory), new VariableDefinitionStore(config.variable_definitions.workspace_directory)], packFile: new URL("../../../config/mappings/mimic-iv-core.json", import.meta.url) });
-  const framing = new StudyFramingService({ model: client, prompts: { split, extraction, extraction_en: extractionEn }, normalizer: classAwareNormalizer, formulas, population_parts: (text) => populationConcepts(concepts, text), drug_names: (text) => drugNamesIn(concepts, text) });
+  const framing = new StudyFramingService({ model: client, prompts: { split, extraction, extraction_en: extractionEn }, normalizer: classAwareNormalizer, formulas, population_parts: (text) => populationConcepts(concepts, text), named_concepts: (text) => populationConcepts(concepts, text, 1), drug_names: (text) => drugNamesIn(concepts, text), treatment_substance: (text) => treatmentSubstance(drugClasses, text), drug_class_size: (text) => matchDrugClass(drugClasses, text)?.ingredients.length, drug_label: (text) => { const named = matchDrugClass(drugClasses, text); if (named) return named.labels.en; const ingredient = ingredientFor(drugClasses, text); return ingredient ? `${ingredient[0]!.toUpperCase()}${ingredient.slice(1)}` : undefined; },
+    measured_concept: (text) => { const wanted = text.normalize("NFKC").trim().toLowerCase(); return concepts.find((concept) => (concept.category === "laboratory" || concept.category === "vital_sign") && [concept.label, ...concept.names].some((name) => name.normalize("NFKC").trim().toLowerCase() === wanted))?.label; } });
   // A variable that only partly matches the question can be defined from the dictionary: drafted here, saved to the workspace and seeded so the same run resolves it.
   const definitionIndex = await DictionaryIndex.load(config.variable_definitions.dictionary_index_path).catch(() => undefined);
   const definitionService = definitionIndex ? new VariableDefinitionService({
@@ -156,7 +162,7 @@ const main = async (): Promise<void> => {
   try {
     const started = Date.now();
     const pipeline = new QuestionPipelineService({
-      clarification_readings: clarificationReadings, allowed_study_types: config.question_scope.allowed_study_types,
+      clarification_readings: clarificationReadings, allowed_study_types: config.question_scope.allowed_study_types, nearest_answerable: config.question_scope.nearest_answerable,
       ...(mappingProposal ? { mapping_proposal: mappingProposal } : {}),
       assess_outcome_components: (components) => assessOutcomeComponents(knowledge, components),
       assess_frame: (frame) => assessFrame(knowledge, frame),

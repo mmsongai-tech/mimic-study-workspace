@@ -7,7 +7,7 @@ import type { StudyFrame } from "../study-framing/index.js";
  * stopping. The researcher picks one; a batch test may let the platform pick, and the run records who chose.
  */
 export interface Reading { id: string; zh: string; en: string; outcome_zh: string; outcome_en: string }
-export interface ReadingCatalog { schema_version: "1.0.0"; catalog_version: string; purposes: Array<{ id: string; when: string; readings: Reading[] }>; generic: Reading[] }
+export interface ReadingCatalog { schema_version: "1.0.0"; catalog_version: string; purpose_terms?: string; purposes: Array<{ id: string; when: string; readings: Reading[] }>; generic: Reading[] }
 
 /** How a choice is made: `ask` leaves it to the researcher; `first` takes the best-ranked reading; `random` takes one by a hash of the question. */
 export type ClarifyPolicy = "ask" | "first" | "random";
@@ -49,10 +49,16 @@ const MAX_OPTIONS = 3;
 const contextOf = (frame: StudyFrame): string => [frame.sub_question, frame.exposure?.text, frame.exposure?.normalized?.label_en, frame.population?.text, frame.population?.normalized?.label_en]
   .filter(Boolean).join(" ").toLowerCase();
 
-/** Readings for a frame whose outcome is vague: those that fit the treatment or condition first, then the general ones; at most three. */
+/**
+ * Readings for a frame whose outcome is vague: those that fit the treatment or condition first, then the general ones; at most three.
+ * Treatment-purpose readings fit only a vague efficacy word (`purpose_terms`); "预后"/"prognosis" gets the general readings alone, so a
+ * hypertension population never turns a prognosis question into one about blood pressure lowering.
+ */
 export const readingsFor = (frame: StudyFrame, catalog: ReadingCatalog): Reading[] => {
   const context = contextOf(frame);
-  const specific = catalog.purposes.filter(({ when }) => new RegExp(when, "iu").test(context)).flatMap(({ readings }) => readings);
+  const vagueText = frame.outcome?.text ?? "";
+  const purposeFits = !catalog.purpose_terms || new RegExp(catalog.purpose_terms, "iu").test(vagueText);
+  const specific = !purposeFits ? [] : catalog.purposes.filter(({ when }) => new RegExp(when, "iu").test(context)).flatMap(({ readings }) => readings);
   const seen = new Set<string>();
   return [...specific, ...catalog.generic].filter(({ id }) => !seen.has(id) && seen.add(id)).slice(0, MAX_OPTIONS);
 };

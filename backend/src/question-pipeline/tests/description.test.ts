@@ -118,3 +118,26 @@ test("a description's dataset has no events, so no method is unavailable for an 
   assert.equal(profile.events, undefined);
   assert.equal(profileDataset(rows, { covariates: [], predictors: [] }, "binary").events, 0, "other designs keep their event count");
 });
+
+test("a variable definition no clinician has reviewed is stated in the plan's own assumptions, which the report reads", async () => {
+  const question = "按性别描述心衰住院患者的年龄、肌酐和住院死亡率";
+  const frames = buildFrames({ question, sub_question: question, first_id: 1, extraction: extraction({ population: "心衰住院患者", exposure: "性别", exposure_categories: ["男性", "女性"], outcomes: ["年龄", "肌酐", "住院死亡率"] }) });
+  frames[0]!.population!.normalized = { label_en: "Heart failure", category: "diagnosis" };
+  frames[0]!.exposure!.normalized = { label_en: "Sex", category: "demographic" };
+  const labels: Record<string, { label_en: string; category: "demographic" | "laboratory" | "outcome" }> = { 年龄: { label_en: "Age", category: "demographic" }, 肌酐: { label_en: "Creatinine", category: "laboratory" }, 住院死亡率: { label_en: "In-hospital mortality", category: "outcome" } };
+  for (const slot of frames[0]!.characteristics ?? []) slot.normalized = labels[slot.text]!;
+  const frameSet: StudyFrameSet = { schema_version: "1.0.0", original_question: question, frames };
+  // Creatinine as a team-reviewed definition: compiled as validated, with the review note at the end of its summary.
+  const defined = { ...creatinine, mapping_id: "variable-definition.creatinine.v1", definition: { ...creatinine.definition, summary: "Kidney marker. Defined and checked by the platform team; not yet reviewed by a clinician." } };
+  const withDefinition: StudyVariableMappingReview = { ...review, variables: review.variables.map((variable) => variable.candidates[0]?.mapping === creatinine
+    ? { ...variable, candidates: [{ ...variable.candidates[0]!, mapping: defined }] } : variable) };
+  const service = new QuestionPipelineService({
+    framing: { frame: async () => ({ frame_set: frameSet, audits: [] }) }, model: "test-model", data_source: { id: "simulated", version: "test" },
+    catalog, archive_path: "/unused.zip", mapping: { assess: async () => withDefinition }, runner, executor: new RStudyMethodExecutor({ timeout_ms: 120_000 }), output_dir: tmpdir(),
+    result_checks: await new FileResultCheckRulesRepository(new URL("../../../../config/result-checks/result-checks.json", import.meta.url)).load(),
+  });
+  const draft = await service.draft(question);
+  const assumptions = draft.plans[0]!.plan.study_spec.assumptions ?? [];
+  assert.ok(assumptions.some((line) => /“Creatinine” is a variable defined by a researcher or the team and not yet reviewed by a clinician/u.test(line)), JSON.stringify(assumptions));
+  assert.equal(assumptions.filter((line) => /not yet reviewed by a clinician/u.test(line)).length, 1, "only the definition carries the note");
+});

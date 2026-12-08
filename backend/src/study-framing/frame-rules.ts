@@ -87,7 +87,9 @@ export const populationGrounded = (population: string, question: string): boolea
 // Names that contain an aggregation word as part of the concept itself.
 const PROTECTED_NAMES = /平均动脉压|mean arterial pressure|总胆红素|total bilirubin|总蛋白|total protein|总胆固醇|total cholesterol|first-degree|末次月经/iu;
 // Time words already covered by the study's exposure window (0–24 h after time zero).
-const TIME_WORDS = /(?:入\s*ICU|入院|住院)?\s*(?:首日|第一天|第1天|24\s*小时内|后24小时内?|时)|早期|基线|\b(?:on|during|within|in|at)?\s*(?:the\s+)?(?:first\s+(?:24\s*h(?:ours?)?|icu\s+day|day)|day\s*1|icu\s+admission(?:\s+day)?|admission(?:\s+day)?|first\s+24\s*hours\s+of\s+icu\s+admission)\b|\bearly\b|\bbaseline\b/giu;
+// A bare 时 is a time word only after the event it times ("入院时"), never inside 时长 / 时间 (a duration is the concept itself).
+const TIME_WORDS = /(?:入\s*ICU|入院|住院)?\s*(?:首日|第一天|第1天|[首前]\s*24\s*小时内?|24\s*小时内|后24小时内?)|(?:入\s*ICU|入院|住院)\s*时(?![长间段期刻])|早期|基线|\b(?:on|during|within|in|at)?\s*(?:the\s+)?(?:first[\s-]+(?:24\s*h(?:ours?)?|icu\s+day|day)|day\s*1|icu\s+admission(?:\s+day)?|admission(?:\s+day)?|first\s+24\s*hours\s+of\s+icu\s+admission)\b|\bearly\b|\bbaseline\b/giu;
+const YES_NO_WORDS = /^\s*(?:是否(?:需要|使用|应用|接受|给予|发生|出现|有)?|需要(?:接受|使用)?)|^\s*(?:whether\s+(?:or\s+not\s+)?(?:\w+\s+)?(?:received?|used?|needed?|required?)?|(?:the\s+)?(?:need|requirement)\s+(?:for|of))\b/iu;
 const AGGREGATION_WORDS: Array<[RegExp, SlotAggregation]> = [
   [/最高|最大|峰值|\b(?:highest|maximum|max|peak)\b/iu, "maximum"],
   [/最低|最小|\b(?:lowest|minimum|min|nadir)\b/iu, "minimum"],
@@ -104,11 +106,13 @@ const AGGREGATION_WORDS: Array<[RegExp, SlotAggregation]> = [
  */
 export const splitQualifiers = (phrase: string): { core: string; aggregation?: SlotAggregation } => {
   if (PROTECTED_NAMES.test(phrase)) return { core: phrase };
-  let core = phrase.replace(TIME_WORDS, " ");
+  // Yes/no wording says how a variable is counted, not what it is: "是否使用血管活性药物" is vasopressors, "need for ventilation" is ventilation.
+  let core = phrase.replace(YES_NO_WORDS, " ").replace(TIME_WORDS, " ");
   let aggregation: SlotAggregation | undefined;
   for (const [pattern, kind] of AGGREGATION_WORDS) if (pattern.test(core)) { aggregation ??= kind; core = core.replace(pattern, " "); }
+  // Connector words go only as whole words: "in-hospital mortality" keeps its "in" (a hyphen joins it to the name).
   // "的" / "之" are removed only as connectors left at the edges ("…首日的乳酸"), never inside a name (氢化可的松).
-  core = core.replace(/\b(?:the|of|on|in|at|during|within|value|level)\b/giu, " ").replace(/\s+/gu, " ").replace(/(?<=\p{Script=Han})\s+(?=\p{Script=Han})/gu, "").trim().replace(/^[的之\s]+|[的之\s]+$/gu, "");
+  core = core.replace(/(?<![\p{L}\p{N}-])(?:the|of|on|in|at|during|within|value|level)(?![\p{L}\p{N}-])/giu, " ").replace(/\s+/gu, " ").replace(/(?<=\p{Script=Han})\s+(?=\p{Script=Han})/gu, "").trim().replace(/^[的之\s]+|[的之\s]+$/gu, "");
   return core.length >= 2 && core !== phrase.trim() ? { core, ...(aggregation ? { aggregation } : {}) } : { core: phrase.trim() };
 };
 
@@ -120,9 +124,11 @@ const qualifiedSlot = (text: string, question: string): FrameSlot | undefined =>
 };
 
 /** "RDW/白蛋白", "BUN:creatinine", "ratio of lactate to albumin" → numerator and denominator; undefined otherwise. */
+const UNIT_AFTER_NUMBER = /(\d(?:[.,]\d+)?)\s*(?:[a-zA-Zμµ%]+\d*(?:\s*[/／]\s*[a-zA-Zμµ%\d.]+)+)/gu;
 export const ratioParts = (level: string): { numerator: string; denominator: string } | undefined => {
   const hadRatioWord = /比值|比率|\bratio\b/iu.test(level);
-  const text = level.replace(/(?:的)?(?:比值|比率)$|\s*\bratio\b$/iu, "").trim();
+  // A unit written after a number ("BMI＞30kg/m2", "肌酐 > 1.5 mg/dL", "eGFR < 60 mL/min/1.73m2") is not a ratio of two variables.
+  const text = level.replace(/(?:的)?(?:比值|比率)$|\s*\bratio\b$/iu, "").replace(UNIT_AFTER_NUMBER, "$1").trim();
   const match = text.match(/^(.+?)\s*[/／:：]\s*(.+)$/u) ?? text.match(/^ratio of (.+?) to (.+)$/iu) ?? (hadRatioWord ? text.match(/^(.+?)[\s-]+to[\s-]+(.+)$/iu) : null);
   const numerator = match?.[1]?.trim(); const denominator = match?.[2]?.trim();
   return numerator && denominator ? { numerator, denominator } : undefined;
@@ -198,9 +204,110 @@ export const includedComponents = (question: string, outcome: string): string[] 
   return items.length >= 2 ? [...new Set(items)] : [];
 };
 
-const MACE_PHRASE = /^(?:MACE(?:\s*事件)?|主要(?:不良)?心(?:脑)?血管(?:不良)?事件|major adverse (?:cardiovascular|cardiac) events?)$/iu;
+const DRUG_KIND = /^(?:不同)?(?:药物|药品|药)?(?:的)?(?:种类|类型|品种|类别|种)$|^(?:不同)?(?:药物|药品|药)$|^(?:drug|agent|medication)s?(?:\s+(?:type|class|kind))?$|^(?:type|kind|class) of (?:drug|agent|medication)$/iu;
+const KIND_REST = /^(?:不同|各种|各类|哪种|哪类)?(?:的)?(?:种类|类型|品种|类别|亚类|种)?$|^(?:different|various)?\s*(?:types?|kinds?|class(?:es)?|agents?)?(?:\s+of)?$|^(?:different|various)$/iu;
+/**
+ * Whether a modifier only names the kind of drug: "药物种类", "drug type", or the exposure's own class with a kind word
+ * ("β受体阻滞剂种类", "不同他汀", "type of beta blocker", "beta-blocker class"). Such a modifier is the exposure's own levels.
+ */
+export const namesDrugKind = (modifier: string, exposure: string): boolean => {
+  const text = clean(modifier);
+  if (DRUG_KIND.test(text)) return true;
+  const core = clean(stripUse(clean(exposure))).replace(/(?<=[a-z])s$/iu, "");
+  if (core.length < 2) return false;
+  const at = text.toLocaleLowerCase().indexOf(core.toLocaleLowerCase());
+  if (at < 0) return false;
+  const rest = clean(`${text.slice(0, at)} ${text.slice(at + core.length)}`).replace(/(?<=\p{Script=Han})\s+|\s+(?=\p{Script=Han})/gu, "");
+  return rest.length > 0 && KIND_REST.test(rest);
+};
+/** The coded heart-failure type a heart-failure population written with an ejection-fraction cut-off stands for, or undefined. */
+export const heartFailureByEjectionFraction = (text: string): { zh: string; en: string } | undefined => {
+  if (!/心衰|心力衰竭|heart failure|\bHF\b/iu.test(text)) return undefined;
+  const match = text.match(/(?:LVEF|EF|射血分数|ejection fraction)\s*(<=|>=|≤|≥|<|>|＜|＞|小于|低于|大于|高于|below|under|above|of at least|at least)\s*(\d{2})\s*%?/iu);
+  if (!match) return undefined;
+  const operator = match[1]!.toLocaleLowerCase(); const value = Number(match[2]);
+  const below = /^(<=|≤|<|＜|小于|低于|below|under)$/u.test(operator);
+  if (below && value <= 50) return { zh: "射血分数降低型心衰", en: "heart failure with reduced ejection fraction (coded systolic heart failure)" };
+  if (!below && value >= 45) return { zh: "射血分数保留型心衰", en: "heart failure with preserved ejection fraction (coded diastolic heart failure)" };
+  return undefined;
+};
+
+/**
+ * The comparator a question states by its structure: "（使用）A与（使用）B相比/比较", "A versus/vs B", "A compared with B". A is the
+ * exposure (the phrase must contain it); B is returned as written. A negated B ("不使用A") is the absence comparator the framing
+ * already reads, and a B that is the exposure again is not a comparator; both give undefined.
+ */
+export const statedComparator = (question: string, exposure: string): string | undefined => {
+  const forms = [
+    /(?:使用|应用|服用|接受)?([^，。；、,;]{2,30}?)(?:与|和|跟|同)(?:使用|应用|服用|接受)?([^，。；、,;]{2,30}?)(?:相比|比较|对比)/u,
+    /\b(?:use of |using )?([a-z][a-z0-9 -]{2,40}?)\s+(?:versus|vs\.?|compared (?:with|to))\s+(?:use of |using )?([a-z][a-z0-9 -]{2,40}?)(?=[,.;?)]|\s+(?:in|on|for|among|and|is|are|was|were|associated|on|with|reduce|reduces|lower|lowers|increase|increases)\b|$)/iu,
+  ];
+  for (const form of forms) {
+    const match = question.match(form);
+    if (!match) continue;
+    const [, first, second] = match;
+    const comparator = clean(second!.replace(/(?:的)?(?:患者|人群|病人|者)$/u, ""));
+    if (!first || !compact(first).includes(compact(stripUse(exposure))) || comparator.length < 2) continue;
+    if (negatedConcept(comparator) || sameConcept(comparator, exposure) || compact(comparator).includes(compact(stripUse(exposure)))) return undefined;
+    return comparator;
+  }
+  return undefined;
+};
+
+/**
+ * "使用低分子肝素与普通肝素相比": the model may write the exposure as the part both sides share ("肝素"), which loses the comparison.
+ * When both stated sides contain the model's exposure and the first is more specific, the sides are the exposure and the comparator.
+ */
+export const statedSpecificPair = (question: string, exposure: string): { exposure: string; comparator: string } | undefined => {
+  const match = question.match(/(?:使用|应用|服用|接受)?([^，。；、,;与和跟同]{2,30}?)(?:与|和|跟|同)(?:使用|应用|服用|接受)?([^，。；、,;]{2,30}?)(?:相比|比较|对比)/u)
+    ?? question.match(/\b(?:use of |using )?([a-z][a-z0-9 -]{2,40}?)\s+(?:versus|vs\.?|compared (?:with|to))\s+(?:use of |using )?([a-z][a-z0-9 -]{2,40}?)(?=[,.;?)]|\s+(?:in|on|for|among|and|is|are|was|were|associated|with)\b|$)/iu);
+  if (!match) return undefined;
+  // What precedes the treatment word is who is studied ("肺栓塞患者使用低分子肝素").
+  const first = clean(match[1]!.replace(/^.*(?:使用|应用|服用|接受|患者中?|人群中?)/u, "")); const second = clean(match[2]!.replace(/(?:的)?(?:患者|人群|病人|者)$/u, ""));
+  const core = compact(stripUse(exposure)).toLocaleLowerCase();
+  const holds = (text: string): boolean => compact(stripUse(text)).toLocaleLowerCase().includes(core);
+  if (!core || !holds(first) || !holds(second) || sameConcept(first, exposure) || sameConcept(second, exposure) || sameConcept(first, second) || negatedConcept(second)) return undefined;
+  return { exposure: stripUse(first), comparator: stripUse(second) };
+};
+
+/**
+ * An outcome that also names who is studied: "房颤患者院内死亡" → AF + in-hospital death, "death in patients with AF" likewise.
+ * A care setting, sex or age group before "患者" ("ICU患者死亡", "女性患者死亡") is not a disease and is left to the other rules.
+ */
+export const patientOutcome = (text: string): { disease: string; outcome: string; written: string } | undefined => {
+  const written = clean(text);
+  const chinese = written.match(/^(.{2,20}?)(?:患者|病人)(?:的|中的?)?(.{2,30})$/u);
+  const english = written.match(/^(.{2,40}?)\s+(?:in|among)\s+(?:patients|people|those|adults)\s+with\s+(.{2,40})$/iu);
+  const [disease, outcome] = chinese ? [clean(chinese[1]!), clean(chinese[2]!)] : english ? [clean(english[2]!), clean(english[1]!)] : [undefined, undefined];
+  if (!disease || !outcome || PEOPLE_ONLY.test(outcome)) return undefined;
+  const core = clean(disease.replace(SETTING_WORDS, ""));
+  if (core.length < 2 || new RegExp(`^(?:${FEMALE}|${MALE})$`, "iu").test(core) || /^(?:老年|高龄|青年|中年|年轻|儿童|成人|成年|elderly|older|younger?)$/iu.test(core)) return undefined;
+  return { disease, outcome, written };
+};
+
+/** The disease whose prognosis a question asks about ("心梗预后", "心梗患者的预后", "prognosis of myocardial infarction"), or undefined. */
+export const prognosisDisease = (question: string): string | undefined => {
+  const chinese = question.match(/([^，,。；;：:、（）()\s]{2,30}?)(?:患者|人群|病人)?(?:的)?预后/u)?.[1];
+  const english = question.match(/\bprognosis (?:of|after) (.+?)(?=\s+(?:in|among|with|by|according)\b|[?,.;:]|$)/iu)?.[1];
+  // Whole phrases are removed ("…人群中", "…对", "影响"), never single characters a disease name may contain (卒中, 心肌梗死后综合征).
+  const segment = chinese ? chinese.replace(/^.*(?:人群|患者|病人|人)(?:中|里|当中)/u, "").split(/对|在|与|和|及|于|影响|改善|评估|预测/u).at(-1)!.replace(/(?:患者|人群|病人)$/u, "") : english?.replace(/^(?:patients with|people with|an?|the)\s+/iu, "");
+  const disease = segment ? clean(segment) : undefined;
+  return disease && disease.length >= 2 && !VAGUE_OUTCOME.test(disease) && !/^(?:患者|人群|病人|patients?)$/iu.test(disease) ? disease : undefined;
+};
+
+/** The diagnosis of a recurrence phrase ("心梗再发生", "再发心梗", "复发卒中", "recurrent stroke", "recurrence of MI"), or undefined. */
+export const recurrenceOf = (text: string): string | undefined => {
+  const phrase = clean(text);
+  const match = phrase.match(/^(.{2,16}?)(?:的)?(?:再发生|再次发生|再发|复发)(?:率)?$/u) ?? phrase.match(/^(?:再发|再次发生|复发)(?:的|性)?(.{2,16})$/u)
+    ?? phrase.match(/^(?:recurrent|recurrence of|repeat)\s+(.{2,40})$/iu) ?? phrase.match(/^(.{2,40}?)\s+recurrence$/iu);
+  const diagnosis = match?.[1] ? clean(match[1]) : undefined;
+  return diagnosis && !VAGUE_OUTCOME.test(diagnosis) && !/入院|住院|admission/iu.test(diagnosis) ? diagnosis : undefined;
+};
+
+const MACE_PHRASE =/^(?:MACE(?:\s*事件)?|主要(?:不良)?心(?:脑)?血管(?:不良)?事件|major adverse (?:cardiovascular|cardiac) events?)$/iu;
 /** The standard three-point MACE, used when a question names "MACE" without saying what it includes. */
-const CARDIO_GROUP = /^(?:心血管(?:系统)?|心脏)不良(?:结局|事件)$|^(?:adverse )?cardiovascular (?:outcomes?|events?)$/iu;
+// "心血管事件" and "心脏事件" name the same group as "心血管不良事件": "不良" is optional, as "adverse" is.
+const CARDIO_GROUP = /^(?:心血管(?:系统)?|心脏)(?:不良)?(?:结局|事件)$|^(?:adverse )?(?:cardiovascular|cardiac) (?:outcomes?|events?)$/iu;
 const CEREBRO_GROUP = /^(?:脑血管|脑)不良(?:结局|事件)$|^(?:adverse )?cerebrovascular (?:outcomes?|events?)$/iu;
 const RENAL_GROUP = /^(?:肾脏|肾)不良(?:结局|事件)$|^(?:adverse )?(?:renal|kidney) (?:outcomes?|events?)$/iu;
 export const standardComponents = (outcome: string, chinese: boolean): string[] => {
@@ -218,10 +325,12 @@ export const levelItems = (items: string[]): string[] => items.map((item) => cle
 
 /**
  * "不同他汀（主要是阿托伐他汀、瑞舒伐他汀…）", "different statins (mainly atorvastatin, rosuvastatin…)": the drugs listed in brackets after
- * "different X" are the treatments to compare with each other. Returns [] when the question has no such list.
+ * "different X" are the treatments to compare with each other. Returns [] when the question has no such list. "Different" that asks
+ * about a difference ("是否不同（…）", "different in older (75 or above) patients") names no X: the word must be followed by one,
+ * not by a bracket at once or by a preposition.
  */
 export const parentheticalLevels = (question: string): string[] => {
-  const match = question.match(/(?:不同|各种|各类|different|various)[^（(，,。；;\n]{0,24}?[（(]\s*(?:主要是|主要为|主要包括|主要有|包括|包含|如|例如|including|such as|mainly|mostly)?\s*[:：]?\s*([^）)]+)[）)]/iu);
+  const match = question.match(/(?:(?<!是否|有无|有何|有所|而|并无|没有)不同|各种|各类|\bdifferent\b(?!\s+(?:in|between|among|across|for|by|from|with|at|on|than|to|according)\b)|\bvarious\b)\s*[^（(，,。；;\n\s][^（(，,。；;\n]{0,23}?[（(]\s*(?:主要是|主要为|主要包括|主要有|包括|包含|如|例如|including|such as|mainly|mostly)?\s*[:：]?\s*([^）)]+)[）)]/iu);
   if (!match) return [];
   const items = levelItems(splitOutsideBrackets(match[1]!.replaceAll(/\s+(?:and|or)\s+|和|及|以及|或|，/giu, "、")).map((item) => item.replaceAll(/等+$/gu, "")));
   return items.length >= 2 ? [...new Set(items)] : [];
@@ -279,10 +388,10 @@ export const expandGenericPredictor = (phrase: string, zh: boolean): string[] =>
   return [phrase];
 };
 
-const THRESHOLD = /(≥|>=|≧|大于等于|不少于|不低于|至少|at\s+least|≤|<=|≦|小于等于|不超过|不高于|at\s+most|>|大于|超过|多于|高于|more\s+than|greater\s+than|longer\s+than|over|above|<|小于|少于|低于|less\s+than|shorter\s+than|under|below)\s*(\d+(?:\.\d+)?)\s*(小时|h(?:ours?|rs?)?|天|日|days?|d|周|weeks?|mmol\/L|mg\/dL|%)?/iu;
+const THRESHOLD = /(≥|>=|≧|＞|＜|大于等于|不少于|不低于|至少|at\s+least|≤|<=|≦|小于等于|不超过|不高于|at\s+most|>|大于|超过|多于|高于|more\s+than|greater\s+than|longer\s+than|over|above|<|小于|少于|低于|less\s+than|shorter\s+than|under|below)\s*(\d+(?:\.\d+)?)\s*(小时|h(?:ours?|rs?)?|天|日|days?|d|周|weeks?|mmol\/L|mg\/dL|%)?/iu;
 const OPERATOR: Array<[RegExp, "gte" | "lte" | "gt" | "lt"]> = [
   [/^(?:≥|>=|≧|大于等于|不少于|不低于|至少|at\s+least)$/iu, "gte"], [/^(?:≤|<=|≦|小于等于|不超过|不高于|at\s+most)$/iu, "lte"],
-  [/^(?:>|大于|超过|多于|高于|more\s+than|greater\s+than|longer\s+than|over|above)$/iu, "gt"], [/^(?:<|小于|少于|低于|less\s+than|shorter\s+than|under|below)$/iu, "lt"],
+  [/^(?:>|＞|大于|超过|多于|高于|more\s+than|greater\s+than|longer\s+than|over|above)$/iu, "gt"], [/^(?:<|＜|小于|少于|低于|less\s+than|shorter\s+than|under|below)$/iu, "lt"],
 ];
 const UNIT: Array<[RegExp, string]> = [[/^(?:小时|h(?:ours?|rs?)?)$/iu, "hour"], [/^(?:天|日|days?|d)$/iu, "day"], [/^(?:周|weeks?)$/iu, "week"]];
 
@@ -309,7 +418,10 @@ export const parseThreshold = (phrase: string): { core: string; operator: "gt" |
 };
 
 // Words that state only the care setting or that patients are adults (MIMIC-IV contains adults only).
-const SETTING_WORDS = /入住\s*ICU\s*的?|ICU|重症监护(?:病房|室)?|重症|危重症?|成人|成年|住院|患者|病人|病患|人群|\b(?:adults?|patients?|inpatients?|hospitali[sz]ed|critically ill|intensive care(?: units?)?|in-hospital|admitted|with|in|the|of|receiving an?|people|subjects?)\b/giu;
+const SETTING_WORDS = /入住\s*ICU\s*的?|ICU|重症监护(?:病房|室)?|重症|危重症?|成人|成年|住院|患者|病人(?!群)|病患(?!者)|人群|\b(?:adults?|patients?|inpatients?|hospitali[sz]ed|critically ill|intensive care(?: units?)?|in-hospital|admitted|with|in|the|of|receiving an?|people|subjects?)\b/giu;
+// What is left of "patients admitted to the ICU" once the setting words go ("to") is grammar, not a condition: it was searched and matched
+// "Discharged alive", which restricted the cohort to survivors.
+const GRAMMAR_ONLY = /^(?:(?:to|at|on|into|from|for|a|an|who|were|was|are|is|under|during|stay|stays|unit|units|setting|their|first|any|all)\s*)+$/iu;
 
 /** The condition a population phrase names, without setting and age words; "" when it names none. */
 const FEMALE = "女性|女士|女患者|女病人|妇女|females?|women|woman";
@@ -324,7 +436,7 @@ export const populationSex = (phrase: string): "F" | "M" | undefined => {
 };
 export const populationCore = (phrase: string): string => {
   const core = (populationSex(phrase) ? phrase.trim().replace(sexEdge(populationSex(phrase) === "F" ? FEMALE : MALE), " ") : phrase).replace(SETTING_WORDS, " ").replace(/\s+/gu, " ").replace(/(?<=\p{Script=Han})\s+(?=\p{Script=Han})/gu, "").trim().replace(/^[的之,，、\s]+|[的之,，、\s]+$/gu, "");
-  return core.replace(/[^\p{L}\p{N}]/gu, "").length >= 2 ? core : "";
+  return core.replace(/[^\p{L}\p{N}]/gu, "").length >= 2 && !GRAMMAR_ONLY.test(core) ? core : "";
 };
 
 /** Splits "不用美托洛尔" into its negation and core concept; returns undefined when not negated. */
@@ -334,6 +446,10 @@ export const negatedConcept = (text: string): string | undefined => {
   return core && core !== value ? stripUse(core) : undefined;
 };
 
+/** A phrase that is only a time ("within 6 hours of ICU admission", "入ICU后6小时内", "early"). */
+export const TIME_ONLY = /^(?:(?:within|in the first|during the first|after|before|by)\s+\d+(?:\.\d+)?\s*(?:hours?|hrs?|h|days?|minutes?)\b.*|early|late|later|(?:入ICU|入院|入住ICU|住院)?后?\s*\d+(?:\.\d+)?\s*(?:小时|天|分钟)内?|早期|晚期)$/iu;
+/** A model's placeholder for a slot the question leaves empty. */
+export const MODEL_FILLER = /^(?:n\/?a|none specified|not (?:specified|stated|mentioned|given|applicable)|unspecified|unknown|implied|null|未(?:说明|指定|提及|明确)|无$|不详)|\b(?:not specified|implied by)\b/iu;
 // "未使用者", "不用的患者", "non-users": a negation followed only by a word for people means non-users of the exposure.
 const PEOPLE_ONLY = /^(?:的)?(?:者|患者|病人|人|人群|组|users?|patients?|group)$/iu;
 // A comparator that only says "none" ("neither", "untreated", "对照组") is the absence of the exposure.
@@ -346,6 +462,13 @@ const sameConcept = (left: string, right: string): boolean => compact(stripUse(l
  * missing-slot rules, and records every server-made assumption explicitly.
  */
 const SEX_ONLY = /^(?:性别|男女|男性与女性|男女性别|sex|gender)$/iu;
+/** Whether a phrase names the sex variable itself ("性别", "gender"), not one sex. */
+export const isSexVariable = (phrase: string): boolean => SEX_ONLY.test(clean(phrase));
+/** Whether an aim's exposure is a drug (or a list of drugs): such an aim is read as a treatment comparison (asTreatmentQuestions). */
+export const drugExposure = (frame: Pick<StudyFrame, "exposure">): boolean => {
+  const levels = frame.exposure?.categories_normalized;
+  return frame.exposure?.normalized?.category === "medication" || Boolean(levels?.length && levels.every(({ category }) => category === "medication"));
+};
 const SEX_EFFECT_QUESTION = /效果|疗效|效应|反应|获益|effect|response|efficacy|benefit/iu;
 const USERS_SUFFIX = /(?:使用者|用药者|服用者|使用人群|用药人群|users?)$/iu;
 /**
@@ -361,6 +484,26 @@ const sexAsModifier = (extraction: FrameExtraction, question: string, assumption
   assumptions.push(treatment ? `“${sex}” was read as the modifier of the effect of “${treatment}”, not as the exposure.` : `“${sex}” was read as the modifier of the effect; the treatment whose effect is compared was not found in the question, so it has to be stated.`);
   return { ...extraction, goal: "evaluate_treatment", exposure: treatment, population: treatment ? "" : extraction.population, modifiers: [sex, ...extraction.modifiers.filter((text) => !SEX_ONLY.test(clean(text)))] };
 };
+/**
+ * A yes/no condition written as a modifier with its levels or as a status ("合并糖尿病与不合并糖尿病", "有无糖尿病", "是否合并糖尿病",
+ * "diabetes status", "with or without diabetes") names the condition itself: the slot carries the condition, so it is labelled
+ * and mapped as that condition ("Diabetes status" matched nothing), and the phrase as written is kept in `qualified_text`.
+ * Only words that state levels are removed, never a word that can start a name (有创通气 keeps its 有).
+ */
+const BOTH_LEVELS_ZH = /^(?:合并|伴有|伴发|患有)?(.{2,20}?)(?:与|和|或|及)(?:不|未|无|没有)(?:合并|伴有|伴发|患有)?\1$/u;
+const LEVEL_WORDS = /^(?:是否(?:合并|伴有|伴发|患有|有)?|有无|有没有|合并|伴有|伴发|患有)(?=\p{Script=Han}{2})|^(?:(?:with|having)\s+(?:and|or|vs\.?|versus)\s+without|presence\s+(?:or\s+absence\s+)?of)\s+|\s+(?:status|\(yes\/no\)|yes\/no)$/giu;
+export const modifierCondition = (phrase: string): string => {
+  const text = clean(phrase);
+  const core = text.match(BOTH_LEVELS_ZH)?.[1] ?? text.replace(LEVEL_WORDS, "").trim();
+  return core.replace(/[^\p{L}\p{N}]/gu, "").length >= 2 ? core : text;
+};
+const modifierSlot = (text: string, question: string): FrameSlot | undefined => {
+  const base = slot(text, question);
+  if (!base) return undefined;
+  const core = modifierCondition(base.text);
+  return core === base.text ? base : { ...base, text: core, qualified_text: base.text };
+};
+
 /** Whether a phrase is written in a text: as a whole word in Latin script ("age" is not in "stage"), as written otherwise. */
 const mentions = (text: string, phrase: string): boolean => {
   const value = clean(phrase);
@@ -409,7 +552,26 @@ const OBSERVATION_ZH = /(?:首|前|头|最初)\s*(\d+(?:\.\d+)?)\s*(?:个)?\s*(�
  * 入ICU首日的肌酐): hours from time zero, or undefined when the question does not state one next to them. The window is not
  * the outcome horizon, which is stated with "within", "N天内" and the like.
  */
+// "early enteral nutrition within 48 hours of ICU admission": a window written right after the exposure is when it is given, not how long
+// the outcome is followed (it made "ICU mortality" a 48-hour death).
+const WITHIN_ADMISSION_EN = /within\s*(\d+(?:\.\d+)?)\s*(hours?|hrs?|h|days?)\s*(?:of|after|from)\s*(?:the\s*)?(?:icu|hospital|intensive care(?: unit)?)?\s*admission/iu;
+const WITHIN_ADMISSION_ZH = /(?:入ICU|入院|入住ICU|ICU入住|住院)后?\s*(\d+(?:\.\d+)?)\s*(小时|天)内/u;
+export const exposureTimingHours = (text: string, subjects: string[]): number | undefined => {
+  for (const pattern of [WITHIN_ADMISSION_EN, WITHIN_ADMISSION_ZH]) {
+    const match = text.match(pattern); if (!match || match.index === undefined) continue;
+    const before = text.slice(0, match.index).trimEnd().toLocaleLowerCase();
+    // Right after the exposure (at most a connecting word), or right before it ("入ICU后48小时内早期肠内营养").
+    const after = text.slice(match.index + match[0].length).trimStart().toLocaleLowerCase();
+    const attached = subjects.map((subject) => subject.trim().toLocaleLowerCase()).filter((subject) => subject.length >= 2)
+      .some((subject) => before.endsWith(subject) || /^(?:given|started|initiated|开始|给予|进行|启动)?\s*$/u.test(before.slice(before.lastIndexOf(subject) + subject.length)) && before.includes(subject) || after.replace(/^(?:早期|开始|给予|进行|启动)/u, "").startsWith(subject));
+    if (!attached) continue;
+    const hours = Number(match[1]) * (/^[d天]/iu.test(match[2]!) ? 24 : 1);
+    if (Number.isFinite(hours) && hours > 0) return hours;
+  }
+  return undefined;
+};
 export const observationWindowHours = (text: string, subjects: string[], force = false): number | undefined => {
+  if (!force) { const timing = exposureTimingHours(text, subjects); if (timing !== undefined) return timing; }
   const english = text.match(OBSERVATION_EN);
   const chinese = english ? undefined : text.match(OBSERVATION_ZH);
   const match = english ?? chinese; if (!match || match.index === undefined) return undefined;
@@ -418,7 +580,8 @@ export const observationWindowHours = (text: string, subjects: string[], force =
     : chinese![1] ? Number(chinese![1]) * (/^[天日]/u.test(chinese![2]!) ? 24 : 1)
     : Number(chinese![4]) * (chinese![5] === "天" ? 24 : 1);
   if (!Number.isFinite(hours) || hours <= 0) return undefined;
-  const around = text.slice(Math.max(0, match.index - 40), match.index + match[0].length + 40).toLocaleLowerCase();
+  // 60 characters: "mean arterial pressure below 65 mmHg in the first 6 hours" puts the cut-off between the measure and its window.
+  const around = text.slice(Math.max(0, match.index - 60), match.index + match[0].length + 40).toLocaleLowerCase();
   const attached = subjects.map((subject) => subject.trim().toLocaleLowerCase()).filter((subject) => subject.length >= 2).some((subject) => around.includes(subject));
   return force || attached ? hours : undefined;
 };
@@ -547,9 +710,14 @@ export const buildFrames = (input: { question: string; sub_question: string; ext
       return frames;
     });
   }
-  const extraction = descriptionGrouping(described, groupings, assumptions);
+  const grouped = descriptionGrouping(described, groupings, assumptions);
+  // "不同<drug class>（drug a、drug b）之间是否存在异质性": a modifier that is only the kind of drug is not a subgroup; the
+  // drugs are compared with each other (the exposure's own levels), so the aim is a comparison of those drugs.
+  const kindOnly = grouped.modifiers.length > 0 && grouped.modifiers.every((text) => namesDrugKind(text, grouped.exposure));
+  if (kindOnly) assumptions.push(`“${grouped.modifiers.join("、")}” names the kind of drug, not a subgroup: differences between the drugs are analysed by comparing them with each other. （“${grouped.modifiers.join("、")}”指药物种类而不是亚组，因此药物之间的差异按药物之间直接比较来分析。）`);
+  const extraction = kindOnly ? { ...grouped, modifiers: [] } : grouped;
   // A group comparison (or description) labelled as modification without a modifier is a plain group comparison (or description).
-  const aim = readAsPrediction || (input.aim === "effect_modification" && !extraction.modifiers.length && (onlyAdjusted || extraction.goal === "compare_groups" || extraction.goal === "describe")) ? "main" : input.aim ?? "main";
+  const aim = readAsPrediction || kindOnly || (input.aim === "effect_modification" && !extraction.modifiers.length && (onlyAdjusted || extraction.goal === "compare_groups" || extraction.goal === "describe")) ? "main" : input.aim ?? "main";
   return framesFor(input, input.first_id, extraction, aim, assumptions);
 };
 
@@ -559,7 +727,21 @@ const framesFor = (input: { question: string; sub_question: string }, firstId: n
   const baseAmbiguities: FrameAmbiguity[] = [];
 
   let exposureText = clean(extraction.exposure);
-  let comparatorText = clean(extraction.comparator);
+  // The model sometimes fills a comparator the question does not state with a note to itself ("not specified (implied by …)", "N/A"):
+  // that is no comparator, not a group to search for in MIMIC.
+  // A time phrase ("within 6 hours of ICU admission") says when the exposure is given, not who it is compared with.
+  let comparatorText = MODEL_FILLER.test(clean(extraction.comparator)) || TIME_ONLY.test(clean(extraction.comparator)) ? "" : clean(extraction.comparator);
+  // "使用螺内酯与使用依普利酮相比", "A compared with B", "A versus B": the question names its own comparator. When the model gave
+  // none, it is read from that structure, never assumed to be non-use of the exposure.
+  const pair = !comparatorText && exposureText && aim !== "effect_modification" ? statedSpecificPair(input.sub_question, exposureText) ?? statedSpecificPair(question, exposureText) : undefined;
+  if (pair) {
+    assumptions.push(`The question compares “${pair.exposure}” with “${pair.comparator}”; “${exposureText}” is only what both share. （问题比较的是“${pair.exposure}”与“${pair.comparator}”，“${exposureText}”只是两者的共同部分。）`);
+    exposureText = pair.exposure; comparatorText = pair.comparator;
+  }
+  if (!comparatorText && exposureText && aim !== "effect_modification") {
+    const named = statedComparator(input.sub_question, exposureText) ?? statedComparator(question, exposureText);
+    if (named) { comparatorText = named; assumptions.push(`The question compares “${exposureText}” with “${named}”, which is the comparison group. （问题比较的是“${exposureText}”与“${named}”，以后者为对照组。）`); }
+  }
   const modifierTexts = [...extraction.modifiers];
   if (aim === "effect_modification" && !modifierTexts.length && comparatorText && !negatedConcept(comparatorText)) {
     modifierTexts.push(comparatorText);
@@ -573,6 +755,9 @@ const framesFor = (input: { question: string; sub_question: string }, firstId: n
     assumptions.push(`“${comparatorText}” was read as the comparator group for “${exposureText}”.`);
   }
   if (exposureText) exposureText = stripUse(exposureText);
+  // "不同血压水平", "different blood pressure levels": the levels of a measurement are the measurement itself, analysed by its value.
+  const levelsOf = exposureText.match(/^不同(?:的)?(.{2,20}?水平)$/u)?.[1] ?? exposureText.match(/^(?:different|various) (.{2,40}? levels?)$/iu)?.[1];
+  if (levelsOf) { assumptions.push(`“${exposureText}” is read as “${levelsOf}”: the measurement is analysed by its value. （“${exposureText}”按“${levelsOf}”分析，即按测量值分析。）`); exposureText = levelsOf; }
   // The exposure is one item of a list the question defines ("血管活性药：去甲肾上腺素、血管加压素…"): the list's label is the exposure.
   const container = exposureText ? listContaining(question, exposureText) : undefined;
   if (container && container.label !== exposureText) {
@@ -631,12 +816,32 @@ const framesFor = (input: { question: string; sub_question: string }, firstId: n
   // exposure so it flows through the same numerator/denominator split as a listed ratio, instead of the whole phrase
   // being searched as one term and silently matching only one side of it.
   const scalarRatio = categories.length < 2 && exposureText ? ratioParts(splitQualifiers(exposureText).core) : undefined;
+  // "血肌酐>1.5 mg/dL", "lactate ≥ 2 mmol/L": an exposure written with a cut-off is whether the cut-off is met, as an outcome or a
+  // predictor with one is; the number is never left in the term (it would be searched as a word and the cut-off silently dropped).
+  const thresholded = (base: FrameSlot | undefined): FrameSlot | undefined => {
+    // "肥胖（BMI≥30 kg/m2）", "obesity (BMI ≥ 30)": a cut-off in brackets on another measure defines the named condition. The condition
+    // is analysed as coded, never as that cut-off applied to the condition (which is yes/no, so every patient got the same value).
+    const definition = base?.text.match(/^(.{2,30}?)\s*[（(]([^（）()]+)[）)]\s*$/u);
+    const inner = definition ? parseThreshold(definition[2]!) : undefined;
+    if (base && definition && inner && /[\p{L}]/u.test(inner.core) && !parseThreshold(definition[1]!)) {
+      const name = clean(definition[1]!);
+      assumptions.push(`In “${base.text}” the cut-off in brackets defines “${name}”, so the coded diagnosis “${name}” is analysed; it is recorded by diagnosis codes, not by the measured value, so it may miss patients who meet the cut-off without the code. （“${base.text}”中括号里的阈值是“${name}”的定义，因此按编码的“${name}”诊断分析；它来自诊断编码而不是实测值，可能漏掉达到阈值但没有该编码的患者。）`);
+      return { ...base, text: name, qualified_text: base.qualified_text ?? base.text };
+    }
+    const threshold = base ? parseThreshold(base.text) : undefined;
+    return base && threshold ? { ...base, text: threshold.core, qualified_text: base.qualified_text ?? base.text, threshold: { operator: threshold.operator, value: threshold.value, ...(threshold.unit ? { unit: threshold.unit } : {}) } } : base;
+  };
   const exposure = exposureText
     ? (categories.length >= 2 ? { ...slot(exposureText, question)!, categories }
       : scalarRatio ? { ...slot(exposureText, question)!, categories: [splitQualifiers(exposureText).core] }
-      : qualifiedSlot(exposureText, question))
+      : thresholded(qualifiedSlot(exposureText, question)))
     : undefined;
-  const proposedPopulation = slot(extraction.population, question);
+  // "射血分数<40%的心衰", "heart failure with LVEF ≤ 40%": MIMIC-IV records no measured ejection fraction, but the heart-failure type is
+  // coded. A heart-failure population defined by an ejection-fraction cut-off is the coded type it corresponds to (EF below 50%
+  // reduced, 50% or more preserved, as the guideline categories), with the caveat; any other ejection-fraction wording stays refused.
+  const efType = heartFailureByEjectionFraction(clean(extraction.population));
+  if (efType) assumptions.push(`“${clean(extraction.population)}” is analysed as ${efType.en}: MIMIC-IV records no measured ejection fraction, so the coded heart-failure type stands for the cut-off. （“${clean(extraction.population)}”按${efType.zh}分析：MIMIC-IV 没有实测射血分数，以编码的心衰类型代替该阈值。）`);
+  const proposedPopulation = efType ? { ...slot(efType.zh, question)!, text: efType.zh, qualified_text: clean(extraction.population), verbatim: true } : slot(extraction.population, question);
   const grounded = proposedPopulation && (proposedPopulation.verbatim || populationGrounded(proposedPopulation.text, question)) ? proposedPopulation : undefined;
   if (proposedPopulation && !grounded) assumptions.push(`The population “${proposedPopulation.text}” was inferred but is not stated in the question, so it is not applied; state a population to restrict the analysis.`);
   // Setting and age words are not a condition to search for: MIMIC-IV is adults only and the ICU setting is read from
@@ -646,8 +851,18 @@ const framesFor = (input: { question: string; sub_question: string }, firstId: n
   // Words that only repeat part of the exposure phrase ("阿片类药物镇痛" in "阿片类药物镇痛剂量") describe the treatment, not who is studied.
   const repeatsExposure = Boolean(grounded && populationConcept && exposureText && compact(exposureText).length > compact(populationConcept).length && compact(exposureText).includes(compact(populationConcept)));
   if (repeatsExposure) assumptions.push(`“${populationConcept}” only repeats part of the exposure “${exposureText}”, so it is not used as a population restriction.`);
-  const population = grounded && populationConcept && !repeatsExposure ? (populationConcept === grounded.text ? grounded : { ...grounded, text: populationConcept, qualified_text: grounded.text }) : undefined;
-  const modifiers = modifierTexts.map((text) => slot(text, question)).filter((item): item is FrameSlot => Boolean(item) && !sameConcept(item!.text, exposureText));
+  let population = grounded && populationConcept && !repeatsExposure ? (populationConcept === grounded.text ? grounded : { ...grounded, text: populationConcept, qualified_text: grounded.text }) : undefined;
+  // "X人群中，Y预后", "prognosis of MI in obese patients": the prognosis of a disease is studied in patients who have it, so the
+  // disease joins the population ("肥胖合并心梗") when the model left it out.
+  const prognosisOf = prognosisDisease(question);
+  if (prognosisOf && !sameConcept(prognosisOf, exposureText) && !(population && compact(population.text).includes(compact(prognosisOf)))) {
+    const own = slot(prognosisOf, question);
+    if (own) {
+      population = population ? { ...population, text: `${population.text}合并${prognosisOf}`, qualified_text: population.qualified_text ?? population.text, verbatim: false } : own;
+      assumptions.push(`The question asks about the prognosis of “${prognosisOf}”, so the analysis is restricted to patients with ${prognosisOf}. （问题问的是“${prognosisOf}”的预后，因此只分析有${prognosisOf}的患者。）`);
+    }
+  }
+  const modifiers = modifierTexts.map((text) => modifierSlot(text, question)).filter((item): item is FrameSlot => Boolean(item) && !sameConcept(item!.text, exposureText));
   const mediators = extraction.mediators.map((text) => slot(text, question)).filter((item): item is FrameSlot => Boolean(item));
   // A description (no modifier, no mediator) relates nothing: what the model listed as outcomes or predictors are its characteristics.
   const describing = extraction.goal === "describe" && !modifiers.length && !mediators.length && aim === "main";
@@ -662,12 +877,48 @@ const framesFor = (input: { question: string; sub_question: string }, firstId: n
   const predictors = predictorTexts.map((text) => qualifiedSlot(text, question)).filter((item): item is FrameSlot => Boolean(item))
     .filter((item, index, all) => all.findIndex((other) => compact(other.text) === compact(item.text)) === index);
   let outcomeTexts = describing ? [] : [...new Set(extraction.outcomes.map(clean).filter(Boolean))];
+  // "房颤患者预后", "prognosis of stroke" as an outcome: the disease is who is studied (prognosisDisease joins it to the population),
+  // and the prognosis itself is the outcome that names no measurement, read like "预后" (vague-outcome readings).
+  outcomeTexts = [...new Set(outcomeTexts.map((text) => /^.{2,20}?(?:患者|人群|病人)?(?:的)?预后$/u.test(text) && prognosisDisease(text) ? "预后" : /^(?:the )?prognosis (?:of|after) .{2,40}$/iu.test(text) ? "prognosis" : text))];
+  // Any outcome written as "<disease>患者<outcome>" ("房颤患者院内死亡", "death in patients with AF") names who is studied as well as
+  // what is counted: the disease joins the population and the rest is the outcome. Without it the disease would be read as part of
+  // the outcome, found in no code, and dropped (a broader outcome over everyone), silently answering another question.
+  const ownedOutcomes = outcomeTexts.map((text) => patientOutcome(text));
+  for (const [position, owned] of ownedOutcomes.entries()) {
+    // "使用他汀患者死亡": the words before 患者 describe the exposure, not who is studied.
+    if (!owned || sameConcept(owned.disease, exposureText) || (exposureText && (compact(owned.disease).includes(compact(exposureText)) || compact(exposureText).includes(compact(owned.disease))))) continue;
+    outcomeTexts[position] = owned.outcome;
+    if (population && compact(population.text).includes(compact(owned.disease))) continue;
+    const own = slot(owned.disease, question);
+    if (!own) continue;
+    population = population ? { ...population, text: `${population.text}合并${owned.disease}`, qualified_text: population.qualified_text ?? population.text, verbatim: false } : own;
+    assumptions.push(`“${owned.written}” is read as “${owned.outcome}” among patients with ${owned.disease}, so the analysis is restricted to patients with ${owned.disease}. （“${owned.written}”按有${owned.disease}的患者中的“${owned.outcome}”分析，因此只分析有${owned.disease}的患者。）`);
+  }
+  outcomeTexts = [...new Set(outcomeTexts)];
+  // "心梗再发生", "复发卒中", "recurrent MI": a recurrence is a later admission with the diagnosis. Codes of one admission carry no
+  // date, so a recurrence inside it cannot be seen; a readmission with the diagnosis (study-spec-compiler readmissionOutcome) can.
+  const recurrent = outcomeTexts.map((text) => recurrenceOf(text));
+  if (recurrent.some(Boolean)) {
+    assumptions.push(`Recurrence (${outcomeTexts.filter((_, position) => recurrent[position]).join("、")}) is analysed as a later admission with the diagnosis within 365 days of discharge; diagnosis codes of one admission carry no date, so a recurrence during the same stay cannot be told from the first event. （复发按出院后 365 天内因该诊断再入院分析；同次住院的诊断编码没有日期，无法区分首次与复发。）`);
+    outcomeTexts = [...new Set(outcomeTexts.map((text, position) => recurrent[position] ? (/\p{Script=Han}/u.test(text) ? `因${recurrent[position]}再入院` : `readmission for ${recurrent[position]}`) : text))];
+  }
   // "发生率" and "新发率" (incidence, new onset) name the same recorded event: the archive cannot tell a new diagnosis from an older one.
   const RATE_WORDS = /(?:新发率|发生率|发病率|新发|发生|incidence(?:\s+rate)?|new[- ]onset)$/iu;
   const withoutRate = outcomeTexts.map((text) => clean(text.replace(RATE_WORDS, "").replace(/^(?:incidence of|new[- ]onset)\s+/iu, "")) || text);
   if (withoutRate.some((text, position) => text !== outcomeTexts[position])) {
     assumptions.push(`Outcomes written as incidence or new-onset (${outcomeTexts.filter((text, position) => text !== withoutRate[position]).join("、")}) are analysed as the recorded event itself; MIMIC-IV diagnosis codes carry no date, so a new diagnosis cannot be told from an earlier one.`);
     outcomeTexts = [...new Set(withoutRate)];
+  }
+  // "Lower mortality", "死亡率降低": the direction is what the researcher expects, not part of the outcome; the analysis estimates the
+  // effect in either direction. Only next to an outcome noun, so "lower limb" or "低血压" keep their words.
+  const OUTCOME_NOUN = "(?:mortality|death|deaths|survival|risk|readmissions?|re-?hospitali[sz]ations?|length of (?:hospital )?stay|incidence)";
+  const undirected = outcomeTexts.map((text) => clean(text
+    .replace(new RegExp(`^(?:lower|higher|reduced|increased|decreased|improved|better|worse|less|more)\\s+(?=${OUTCOME_NOUN}\\b)`, "iu"), "")
+    .replace(/^(?:降低|减少|升高|增加|改善)(?=.{0,6}(?:死亡|病死|生存|再入院|住院时间|风险))/u, "")
+    .replace(/(?<=(?:死亡率?|病死率|生存率?|再入院率?|住院时间|风险))(?:更低|更高|降低|升高|减少|增加|下降|上升|改善)$/u, "")) || text);
+  if (undirected.some((text, position) => text !== outcomeTexts[position])) {
+    assumptions.push(`The expected direction in “${outcomeTexts.filter((text, position) => text !== undirected[position]).join("、")}” is not part of the outcome: the effect is estimated in either direction. （结局中的方向词不属于结局本身，效应按两个方向都估计。）`);
+    outcomeTexts = [...new Set(undirected)];
   }
   // "阵痛" means labour pain; next to an opioid or analgesic it is almost surely a slip for "镇痛" (analgesia).
   if (OPIOID_OR_ANALGESIC.test(exposureText) && outcomeTexts.some((text) => text.includes("阵痛"))) {
@@ -695,7 +946,7 @@ const framesFor = (input: { question: string; sub_question: string }, firstId: n
   const subjects = [...predictors.map(({ text }) => text), ...predictorTexts, exposureText, ...(exposure?.categories ?? [])].filter(Boolean);
   const exposureWindow = observationWindowHours(input.sub_question || question, subjects, extraction.goal === "predict") ?? observationWindowHours(question, subjects, extraction.goal === "predict");
   // "in the first 24 hours" next to the exposure or predictors is the window they are read in, never the outcome horizon the model may have copied it into.
-  if (exposureWindow !== undefined && timeWindow && IS_OBSERVATION_PHRASE(timeWindow)) timeWindow = "";
+  if (exposureWindow !== undefined && timeWindow && (IS_OBSERVATION_PHRASE(timeWindow) || WITHIN_ADMISSION_EN.test(timeWindow) || WITHIN_ADMISSION_ZH.test(timeWindow) || exposureTimingHours(`within ${timeWindow}`, []) === undefined && new RegExp(`\\b${exposureWindow}\\s*(?:hours?|hrs?|h)\\b|${exposureWindow}\\s*小时`, "iu").test(timeWindow))) timeWindow = "";
   // "24-hour mean blood glucose": the 24 hours belong to the measurement named in the exposure, not to the outcome's follow-up.
   const namedWindow = timeWindow ? /^(\d+(?:\.\d+)?)[\s-]*(hours?|hrs?|h|days?)$/iu.exec(timeWindow.trim()) : null;
   const windowInName = namedWindow && subjects.some((subject) => subject.toLocaleLowerCase().includes(timeWindow.trim().toLocaleLowerCase())) ? Number(namedWindow[1]) * (/^d/iu.test(namedWindow[2]!) ? 24 : 1) : undefined;
@@ -720,12 +971,25 @@ const framesFor = (input: { question: string; sub_question: string }, firstId: n
   // "（包括：…）" list when it has one.
   const definedParts = composite && outcomeTexts.length === 0 ? includedComponents(question, composite)
     : !composite && outcomeTexts.length === 1 ? includedComponents(question, outcomeTexts[0]!) : [];
-  const standardParts = definedParts.length < 2 ? standardComponents(composite || (outcomeTexts.length === 1 ? outcomeTexts[0]! : ""), /\p{Script=Han}/u.test(question)) : [];
+  // The standard parts replace a partial list the model gave, but never parts the question writes in brackets after the phrase
+  // ("心血管事件（死亡、心梗、卒中）"): those are the researcher's own definition.
+  const standardName = composite || (outcomeTexts.length === 1 ? outcomeTexts[0]! : "");
+  const listedInQuestion = Boolean(standardName) && new RegExp(`${standardName.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`)}\\s*[（(]`, "u").test(question) && outcomeTexts.length >= 2;
+  const standardParts = definedParts.length < 2 && !listedInQuestion ? standardComponents(standardName, /\p{Script=Han}/u.test(question)) : [];
   if (standardParts.length >= 2) {
     const name = composite || outcomeTexts[0]!;
     assumptions.push(`The question names “${name}” without listing its parts; the standard three-point definition is used: ${standardParts.join("、")}.`);
     composite = name;
     outcomeTexts = standardParts;
+  }
+  // One outcome of several that names a standard group ("X再发生、心血管事件、全因死亡") is analysed by its parts, each its own aim.
+  if (!composite && outcomeTexts.length >= 2) {
+    const expanded = outcomeTexts.flatMap((text) => {
+      const parts = new RegExp(`${text.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`)}\\s*[（(]`, "u").test(question) ? [] : standardComponents(text, /\p{Script=Han}/u.test(question));
+      if (parts.length >= 2) assumptions.push(`The question names “${text}” without listing its parts; the standard definition is used, each part on its own: ${parts.join("、")}. （“${text}”未列出组成部分，按标准定义分别分析：${parts.join("、")}。）`);
+      return parts.length >= 2 ? parts : [text];
+    });
+    outcomeTexts = [...new Set(expanded)];
   }
   if (definedParts.length >= 2) {
     composite = composite || outcomeTexts[0]!;
@@ -792,13 +1056,18 @@ const parseHorizonText = (text: string | undefined): string => {
  * Drops an aim that asks exactly what an earlier aim asks once qualifier words are split off (the question split into
  * "early propofol rate and delirium" and "propofol rate and delirium, threshold"); the kept aim notes the duplicate.
  */
+/**
+ * What makes two aims the same analysis once qualifier words are split off: study type, population, exposure and its levels,
+ * outcome, follow-up horizon, modifiers, mediators, predictors and the subgroup an aim is restricted to.
+ */
+export const frameAnalysisKey = (frame: StudyFrame): string => JSON.stringify([frame.study_type, frame.population?.text ?? "", frame.exposure?.text ?? "", frame.exposure?.categories ?? [], frame.outcome?.text ?? "", parseHorizonText(frame.time_window),
+  frame.modifiers.map(({ text }) => text).sort(), frame.mediators.map(({ text }) => text).sort(), frame.predictors.map(({ text }) => text).sort(), ...(frame.subgroup ? [frame.subgroup.variable.text, frame.subgroup.level] : [])]);
+
 export const dropDuplicateFrames = (frames: StudyFrame[]): StudyFrame[] => {
   const seen = new Map<string, StudyFrame>();
   const kept: StudyFrame[] = [];
   for (const frame of frames) {
-    const horizon = parseHorizonText(frame.time_window);
-    const key = JSON.stringify([frame.study_type, frame.population?.text ?? "", frame.exposure?.text ?? "", frame.exposure?.categories ?? [], frame.outcome?.text ?? "", horizon,
-      frame.modifiers.map(({ text }) => text).sort(), frame.mediators.map(({ text }) => text).sort(), frame.predictors.map(({ text }) => text).sort()]);
+    const key = frameAnalysisKey(frame);
     const earlier = seen.get(key);
     if (earlier) {
       // Two descriptions of the same patients and grouping are one description of every characteristic either names.

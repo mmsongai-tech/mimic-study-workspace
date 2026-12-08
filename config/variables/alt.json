@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0.0",
+  "version": "1.0.1",
+  "status": "team_reviewed",
+  "author": "platform-team",
+  "definition_id": "alt",
+  "kind": "lab_or_chart",
+  "labels": {
+    "en": "Alanine aminotransferase (ALT)",
+    "zh": "谷丙转氨酶"
+  },
+  "synonyms": [
+    "ALT",
+    "alanine aminotransferase",
+    "SGPT",
+    "丙氨酸氨基转移酶",
+    "谷丙转氨酶（ALT）"
+  ],
+  "meaning": "Alanine aminotransferase in blood (IU/L).",
+  "items": {
+    "table": "labevents",
+    "item_ids": [
+      50861
+    ],
+    "unit": "IU/L",
+    "valid_range": {
+      "min": 0,
+      "max": 20000
+    },
+    "aggregation": "first"
+  }
+}

@@ -20,6 +20,13 @@ const NOTE: Record<VariableDefinition["status"], string> = {
   clinician_confirmed: "Confirmed by a clinician.", validated: "Validated.",
 };
 
+/**
+ * True for a mapping compiled from a definition no clinician has reviewed yet ("researcher_defined" or "team_reviewed"). A team-reviewed
+ * definition runs with the trust of a validated mapping, so its mapping status cannot say this; reports read it here to state it.
+ */
+export const awaitingClinicianReview = (mapping: { mapping_id: string; definition: { summary: string } }): boolean =>
+  mapping.mapping_id.startsWith("variable-definition.") && [NOTE.researcher_defined, NOTE.team_reviewed].some((note) => mapping.definition.summary.endsWith(note));
+
 /** Turns a definition into a pack entry, the form the resolver and the runner already read. Throws when the definition is incomplete. */
 export const compileDefinition = (definition: VariableDefinition, index?: DictionaryIndex): PackMapping => {
   const base = {

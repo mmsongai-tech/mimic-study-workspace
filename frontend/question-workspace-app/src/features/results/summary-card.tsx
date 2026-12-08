@@ -118,6 +118,9 @@ export function ResultSummary({ result, aims, downloads }: {
                     <a href={`#${aimAnchor(index)}`} className="text-xs text-primary hover:underline">{text.jump}</a>
                   </div>
                   <p className="text-sm font-medium">{planSentence(t, lang, multi ? { ...first, exposure_level: undefined } : first, aim.frame)}</p>
+                  {aim.frame?.reformulation && (
+                    <p className="text-xs text-warning">{t.rewrite.badge}{lang === "zh" ? "：" : ": "}{aim.frame.reformulation.label[lang]}{lang === "zh" ? "。" : ". "}{aim.frame.reformulation.note[lang]}</p>
+                  )}
                   <ul className="space-y-1.5">
                     {aim.items.map((plan) => (
                       <li key={plan.plan_id} className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1 text-sm">
@@ -136,6 +139,7 @@ export function ResultSummary({ result, aims, downloads }: {
                   <span className="text-xs text-muted-foreground">{studyTypeLabel(lang, frame.study_type)}</span>
                 </div>
                 <p className="font-medium">{frame.sub_question}</p>
+                {frame.reformulation && <p className="text-xs text-muted-foreground">{t.rewrite.fromLine(frame.reformulation.original_sub_question)}</p>}
                 {reasons[0] && <p className="text-muted-foreground">{reasons[0][lang]}</p>}
               </li>
             ))}

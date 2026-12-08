@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.0.0",
+  "version": "1.0.0",
+  "status": "team_reviewed",
+  "author": "platform-team",
+  "definition_id": "cortisol",
+  "kind": "lab_or_chart",
+  "labels": {
+    "en": "Cortisol",
+    "zh": "皮质醇"
+  },
+  "synonyms": [
+    "cortisol",
+    "serum cortisol",
+    "血皮质醇",
+    "血清皮质醇"
+  ],
+  "meaning": "Cortisol in blood (ug/dL).",
+  "items": {
+    "table": "labevents",
+    "item_ids": [
+      50909
+    ],
+    "unit": "ug/dL",
+    "valid_range": {
+      "min": 0.1,
+      "max": 200
+    },
+    "aggregation": "first"
+  }
+}

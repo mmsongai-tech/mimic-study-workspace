@@ -13,7 +13,7 @@ export interface LimitationEntry {
    * How a whole aim is handled: `cap_follow_up` limits a longer outcome horizon to what MIMIC-IV observes (matched on
    * the outcome); `not_answerable` stops an aim whose `slot` names something MIMIC-IV does not contain.
    */
-  frame_rule?: { action: "cap_follow_up"; max_days: number; capped_label: LimitationText } | { action: "not_answerable"; slot: "population" | "exposure" | "outcome"; /** Further slots the same keywords are checked in. */ also_slots?: Array<"population" | "exposure" | "outcome">; /** The keywords are looked for in the whole sub-question, not only in the slots (wording about timing sits outside them). */ in_question?: boolean; keywords: string[]; /** With `in_question`: regular expressions (case-insensitive) for wording a fixed phrase cannot hold, such as "should <drug> be used". */ patterns?: string[] };
+  frame_rule?: { action: "cap_follow_up"; max_days: number; capped_label: LimitationText } | { action: "not_answerable"; slot: "population" | "exposure" | "outcome"; /** Further slots the same keywords are checked in. */ also_slots?: Array<"population" | "exposure" | "outcome">; /** A slot whose words contain one of these is not refused by this rule: a phrase the concept pack defines although it carries a keyword (HFpEF names the ejection fraction but is coded). */ except_keywords?: string[]; /** The keywords are looked for in the whole sub-question, not only in the slots (wording about timing sits outside them). */ in_question?: boolean; keywords: string[]; /** With `in_question`: regular expressions (case-insensitive) for wording a fixed phrase cannot hold, such as "should <drug> be used". */ patterns?: string[] };
 }
 
 export interface FrameAssessment {
@@ -32,7 +32,7 @@ export const assessFrame = (knowledge: LimitationKnowledgeBase, frame: StudyFram
       if (rule.in_question && (rule.keywords.some((keyword) => frame.sub_question.toLocaleLowerCase().includes(keyword.toLocaleLowerCase())) || (rule.patterns ?? []).some((pattern) => new RegExp(pattern, "iu").test(frame.sub_question)))) { assessment.not_answerable = { slot: rule.slot, text: frame[rule.slot]?.text ?? frame.sub_question, reason: entry.statement }; continue; }
       for (const name of [rule.slot, ...(rule.also_slots ?? [])]) {
         // A description's characteristics stand where an outcome would: a rule on the outcome holds for each of them.
-        const slot = [frame[name], ...(name === "outcome" ? frame.characteristics ?? [] : [])].find((candidate) => candidate && rule.keywords.some((keyword) => slotWords(candidate).includes(keyword.toLocaleLowerCase())));
+        const slot = [frame[name], ...(name === "outcome" ? frame.characteristics ?? [] : [])].find((candidate) => candidate && rule.keywords.some((keyword) => slotWords(candidate).includes(keyword.toLocaleLowerCase())) && !(rule.except_keywords ?? []).some((keyword) => slotWords(candidate).includes(keyword.toLocaleLowerCase())));
         if (slot) { assessment.not_answerable = { slot: name, text: slot.text, reason: entry.statement }; break; }
       }
     }
@@ -44,7 +44,8 @@ export const assessFrame = (knowledge: LimitationKnowledgeBase, frame: StudyFram
 };
 
 export interface ComponentAssessment {
-  kept: Array<{ text: string; concept_en: string; substituted_from?: string }>;
+  /** A substitute carries its Chinese name and the reason with the proxy caveat, so a plan can say why it was substituted. */
+  kept: Array<{ text: string; concept_en: string; substituted_from?: string; concept_zh?: string; reason?: LimitationText }>;
   excluded: Array<{ text: string; reason: LimitationText }>;
 }
 
@@ -58,7 +59,11 @@ export const assessOutcomeComponents = (knowledge: LimitationKnowledgeBase, comp
   for (const component of components) {
     const text = `${component.text} ${component.label_en ?? ""}`.toLocaleLowerCase();
     const substitute = knowledge.entries.find((entry) => entry.outcome_rule?.action === "substitute" && entry.applies_to !== "always" && (entry.applies_to.keywords ?? []).some((keyword) => text.includes(keyword.toLocaleLowerCase())));
-    if (substitute?.outcome_rule?.action === "substitute") { assessment.kept.push({ text: component.text, concept_en: substitute.outcome_rule.concept_en, substituted_from: component.text }); continue; }
+    if (substitute?.outcome_rule?.action === "substitute") {
+      const reason = substitute.proxy ? { en: `${substitute.statement.en} ${substitute.proxy.en}`, zh: `${substitute.statement.zh}${substitute.proxy.zh}` } : substitute.statement;
+      assessment.kept.push({ text: component.text, concept_en: substitute.outcome_rule.concept_en, substituted_from: component.text, ...(substitute.outcome_rule.concept_zh ? { concept_zh: substitute.outcome_rule.concept_zh } : {}), reason });
+      continue;
+    }
     const exclusion = knowledge.entries.find((entry) => entry.outcome_rule?.action === "exclude_component" && entry.applies_to !== "always" && component.category !== undefined && (entry.applies_to.outcome_categories ?? []).includes(component.category));
     if (exclusion) { assessment.excluded.push({ text: component.text, reason: exclusion.statement }); continue; }
     assessment.kept.push({ text: component.text, concept_en: component.label_en ?? component.text });

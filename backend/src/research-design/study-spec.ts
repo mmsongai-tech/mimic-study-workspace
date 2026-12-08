@@ -45,8 +45,15 @@ export interface StudyVariable {
   contrast?:
     | { kind: "as_recorded" }
     | { kind: "binary_presence" }
-    | { kind: "threshold"; operator: "gt" | "gte" | "lt" | "lte"; value: number; unit?: string };
+    | { kind: "threshold"; operator: "gt" | "gte" | "lt" | "lte"; value: number; unit?: string }
+    | { kind: "stated_groups"; groups: StatedGroup[]; unit?: string };
 }
+
+/**
+ * One group of a measured value as the researcher stated it ("<3.5", "3.5–5.0", ">5.0 mmol/L"; "≥65岁 vs <65岁"). A value belongs to the
+ * first group whose bounds hold it; a value outside every group is not grouped (missing). `label` is plain ASCII ("3.5-5.0").
+ */
+export interface StatedGroup { label: string; lower?: number; lower_inclusive?: boolean; upper?: number; upper_inclusive?: boolean }
 
 export type TimeWindow = {
   purpose: "baseline" | "exposure" | "follow_up" | "outcome";

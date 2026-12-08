@@ -1,0 +1,33 @@
+{
+  "schema_version": "1.0.0",
+  "version": "1.0.0",
+  "status": "team_reviewed",
+  "author": "platform-team",
+  "definition_id": "po2",
+  "kind": "lab_or_chart",
+  "labels": {
+    "en": "Partial pressure of oxygen (pO2)",
+    "zh": "氧分压"
+  },
+  "synonyms": [
+    "pO2",
+    "PaO2",
+    "partial pressure of oxygen",
+    "arterial oxygen tension",
+    "动脉血氧分压",
+    "氧分压（PaO2）"
+  ],
+  "meaning": "Partial pressure of oxygen in a blood gas sample (mm Hg).",
+  "items": {
+    "table": "labevents",
+    "item_ids": [
+      50821
+    ],
+    "unit": "mm Hg",
+    "valid_range": {
+      "min": 10,
+      "max": 800
+    },
+    "aggregation": "first"
+  }
+}

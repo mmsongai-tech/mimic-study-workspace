@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0.0",
+  "version": "1.0.0",
+  "status": "team_reviewed",
+  "author": "platform-team",
+  "definition_id": "pco2",
+  "kind": "lab_or_chart",
+  "labels": {
+    "en": "Partial pressure of carbon dioxide (pCO2)",
+    "zh": "二氧化碳分压"
+  },
+  "synonyms": [
+    "pCO2",
+    "PaCO2",
+    "partial pressure of carbon dioxide",
+    "动脉血二氧化碳分压",
+    "二氧化碳分压（PaCO2）"
+  ],
+  "meaning": "Partial pressure of carbon dioxide in a blood gas sample (mm Hg).",
+  "items": {
+    "table": "labevents",
+    "item_ids": [
+      50818
+    ],
+    "unit": "mm Hg",
+    "valid_range": {
+      "min": 5,
+      "max": 200
+    },
+    "aggregation": "first"
+  }
+}

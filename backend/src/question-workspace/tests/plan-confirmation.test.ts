@@ -140,3 +140,26 @@ test("records the cause of a crashed run, not its trailer, and says it is not a 
     assert.doesNotMatch(error, /^Node\.js v/u);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
+
+test("a plan started to run by itself waits when it has a question for the researcher, and runs once nothing is open", async () => {
+  const reading = { ...draft, clarifications: [{ frame_id: "f2", slot: "outcome", text: "预后", sub_question: "某药与预后", options: [], catalog_version: "1" }] };
+  const mapping = { ...draft, mapping_clarifications: [{ plan_id: "f1", frame_id: "f1", role: "outcome", term: "Readmission", written: "心衰再入院", candidate: "Readmission within 365 days", uncovered: ["心衰"], options: [], default_option: "broader" }] };
+  const translated = { ...draft, frame_set: { ...draft.frame_set, frames: [{ frame_id: "f1", assumptions: ["“某新药” is not in the drug catalog; the model translated it as “Somedrug”. Check that this is the drug you mean before confirming."] }] } };
+  for (const [name, planned] of [["an unread outcome", reading], ["a partly matched variable", mapping], ["a drug only the model translated", translated]] as const) {
+    const root = await mkdtemp(join(tmpdir(), "plan-open-"));
+    try {
+      const calls: Array<Parameters<QuestionRunLauncher["launch"]>[0]> = [];
+      const jobs = new QuestionRunJobService({ root, launcher: { launch: async (input) => { calls.push(input); if (input.mode === "draft") await writeFile(join(input.directory, "plan-draft.json"), JSON.stringify(planned)); return { exit_code: 0, stderr: "" }; } } });
+      const record = await jobs.start({ question: "某药与预后", auto_confirm: true });
+      await settle(jobs, record.id, "awaiting_confirmation");
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      const after = await jobs.get(record.id);
+      assert.equal(after?.status, "awaiting_confirmation", name);
+      assert.equal(after?.open_questions, 1, name);
+      assert.deepEqual(calls.map(({ mode }) => mode), ["draft"], `${name}: nothing runs before the researcher answers`);
+      // The researcher confirms (for a translation, confirming is the answer): the plan then runs.
+      await jobs.confirm(record.id, {});
+      await settle(jobs, record.id, "completed");
+    } finally { await rm(root, { recursive: true, force: true }); }
+  }
+});

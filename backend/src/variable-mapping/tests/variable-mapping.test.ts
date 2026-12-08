@@ -26,7 +26,7 @@ test("seeds reusable mappings from a versioned data pack instead of hard-coded s
     pack: new FileVariableMappingPackRepository(new URL("../../../../config/mappings/mimic-iv-core.json", import.meta.url)),
     mappings, now: () => "2026-09-02T00:00:00.000Z",
   });
-  assert.equal(await service.seed(), 198);
+  assert.equal(await service.seed(), 249);
   assert.ok((await mappings.findByTerm("全因死亡")).some(({ concept_id, status }) => concept_id === "all_cause_death" && status === "validated"));
   const diabetes = await mappings.findByTerm("糖尿病");
   assert.ok(diabetes.some(({ concept_id, status }) => concept_id === "diabetes_mellitus" && status === "validated"));
@@ -832,4 +832,50 @@ test("a drug-class file that counts an unknown local form group is refused", asy
   const file = join(await mkdtemp(join(tmpdir(), "drug-classes-test-")), "drug-classes.json");
   await writeFile(file, JSON.stringify({ schema_version: "1.0.0", knowledge_version: "t", provenance: "t", local_dosage_forms: { eye: ["ophth"] }, classes: [{ class_id: "x", atc: "S01", labels: { en: "X", zh: "X" }, synonyms: [], ingredients: ["x"], counted_local_forms: ["eyes"] }] }));
   await assert.rejects(new FileDrugClassRepository(pathToFileURL(file)).load(), /unknown local dosage forms: eyes/u);
+});
+
+test("a systemic drug class leaves out prescriptions given by a locally applied route; a class that counts the route keeps them", async () => {
+  const { FileDrugClassRepository, matchDrugClass, drugClassMapping } = await import("../index.js");
+  const knowledge = await new FileDrugClassRepository(new URL("../../../../config/drug-classes/drug-classes.json", import.meta.url)).load();
+  const match = (label: string) => ({ dictionary: "prescriptions_drug" as const, identifier: label, label, score: 1 });
+  const steroids = matchDrugClass(knowledge, "糖皮质激素")!;
+  const mapping = drugClassMapping(knowledge, steroids, "糖皮质激素", [match("Hydrocortisone"), match("PredniSONE")], "2026-12-04T00:00:00Z")!;
+  const excluded = mapping.sources[0]!.excluded_values?.find(({ column }) => column === "route")?.values ?? [];
+  for (const route of ["TP", "BOTH EYES", "LEFT EAR", "PR", "VG"]) assert.ok(excluded.includes(route), route);
+  assert.ok(!excluded.includes("IV") && !excluded.includes("PO"));
+  const eyeDrops = knowledge.classes.find(({ class_id }) => class_id === "ophthalmic_beta_blockers")!;
+  const eye = drugClassMapping(knowledge, eyeDrops, "timolol eye drops", [match("Timolol Maleate 0.5%")], "2026-12-04T00:00:00Z")!;
+  assert.ok(!(eye.sources[0]!.excluded_values?.[0]?.values ?? []).includes("BOTH EYES"), "the eye route is this class's own");
+});
+
+test("low-molecular-weight and unfractionated heparin are their own classes; heparin line flushes are not heparin given", async () => {
+  const { FileDrugClassRepository, matchDrugClass, drugClassMapping } = await import("../index.js");
+  const knowledge = await new FileDrugClassRepository(new URL("../../../../config/drug-classes/drug-classes.json", import.meta.url)).load();
+  assert.equal(matchDrugClass(knowledge, "低分子肝素")?.class_id, "low_molecular_weight_heparins");
+  assert.equal(matchDrugClass(knowledge, "LMWH")?.class_id, "low_molecular_weight_heparins");
+  assert.equal(matchDrugClass(knowledge, "普通肝素")?.class_id, "unfractionated_heparin");
+  assert.equal(matchDrugClass(knowledge, "heparins")?.class_id, "heparins");
+  const match = (label: string) => ({ dictionary: "prescriptions_drug" as const, identifier: label, label, score: 1 });
+  const ufh = drugClassMapping(knowledge, matchDrugClass(knowledge, "普通肝素")!, "普通肝素", [match("Heparin"), match("Heparin Flush (10 units/ml)"), match("Heparin Lock Flush"), match("Enoxaparin Sodium")], "2026-12-04T00:00:00Z")!;
+  assert.deepEqual(ufh.sources[0]!.value_filters?.[0]?.values, ["Heparin"]);
+  assert.ok(ufh.sources[0]!.excluded_values?.[0]?.values.includes("LOCK"));
+});
+
+test("a dose of a class named in Chinese finds the class", async () => {
+  const { FileDrugClassRepository, matchDrugClass } = await import("../index.js");
+  const knowledge = await new FileDrugClassRepository(new URL("../../../../config/drug-classes/drug-classes.json", import.meta.url)).load();
+  assert.equal(matchDrugClass(knowledge, "每日镇静药物剂量")?.class_id, "sedatives");
+  assert.equal(matchDrugClass(knowledge, "daily sedative dose")?.class_id, "sedatives");
+});
+
+test("use words are not part of a drug's name", async () => {
+  const { withoutUseWords } = await import("../index.js");
+  assert.equal(withoutUseWords("去甲肾上腺素使用"), "去甲肾上腺素");
+  assert.equal(withoutUseWords("norepinephrine use").trim(), "norepinephrine");
+});
+
+test("anticoagulation wording is how a drug was used, not its name", async () => {
+  const { FileDrugClassRepository, ingredientFor } = await import("../index.js");
+  const knowledge = await new FileDrugClassRepository(new URL("../../../../config/drug-classes/drug-classes.json", import.meta.url)).load();
+  assert.equal(ingredientFor(knowledge, "肝素抗凝"), "heparin");
 });

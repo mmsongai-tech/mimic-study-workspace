@@ -46,7 +46,7 @@ const TIME_TO_EVENT: AnalysisMethodOption[] = [
 ];
 
 const TREATMENT = (binary: boolean): AnalysisMethodOption[] => [
-  option("treatment.iptw", "Inverse probability of treatment weighting (IPTW)", "逆概率加权（IPTW）", "Uses the whole cohort; reports balance, overlap and a truncation sensitivity analysis.", "使用全部队列；报告平衡性、重叠度及截断敏感性分析。", { min_rows: 100, min_events: binary ? 20 : undefined, needs_binary_exposure: true, needs_covariates: true } as MethodRequirement),
+  option("treatment.iptw", "Inverse probability of treatment weighting (IPTW)", "逆概率加权（IPTW）", "Uses the whole cohort; reports balance, overlap and a truncation sensitivity analysis. When the weights leave the groups unbalanced, overlap weights are used instead and IPTW is shown as a sensitivity analysis.", "使用全部队列；报告平衡性、重叠度及截断敏感性分析。若加权后两组仍不平衡，改用重叠权重，IPTW 作为敏感性分析列出。", { min_rows: 100, min_events: binary ? 20 : undefined, needs_binary_exposure: true, needs_covariates: true } as MethodRequirement),
   option("treatment.psm", "1:1 propensity score matching", "1:1 倾向性评分匹配", "Transparent matched cohort; loses unmatched patients.", "匹配队列直观易懂，但会丢弃未匹配的患者。", { min_rows: 100, min_events: binary ? 20 : undefined, needs_binary_exposure: true, needs_covariates: true } as MethodRequirement),
   ADJUSTED(binary),
 ];

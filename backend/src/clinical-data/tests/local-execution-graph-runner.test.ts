@@ -9,7 +9,8 @@ import { promisify } from "node:util";
 import type { ClinicalDatabaseCatalog } from "../../clinical-database/index.js";
 import { compileExecutionManifest, type ExecutionManifest } from "../../execution-manifest/index.js";
 import type { StudyVariableMappingReview, VariableMappingRecord } from "../../variable-mapping/index.js";
-import { LocalExecutionGraphRunner } from "../index.js";
+import { LocalDataError, LocalExecutionGraphRunner } from "../index.js";
+import { buildZip, type ZipMember } from "./synthetic-mimic-archive.js";
 
 const gzipAsync = promisify(gzip);
 
@@ -433,6 +434,30 @@ test("reads a derived concept from the derived archive that sits next to the arc
   await assert.rejects(() => new LocalExecutionGraphRunner().run(archive, manifest), /derived-variable layer was not found/u);
 });
 
+test("with an ICU stay as time zero, an admission-level value recorded at hospital discharge (length of stay) is kept to the end of the admission", async (context) => {
+  const directory = await mkdtemp(join(tmpdir(), "mimic-derived-discharge-")); context.after(() => rm(directory, { recursive: true, force: true }));
+  const icu = join(directory, "release", "icu"); await mkdir(icu, { recursive: true });
+  // Both stays end on day 2; both admissions end later (day 9 and day 5).
+  await writeFile(join(icu, "icustays.csv.gz"), await gzipAsync("subject_id,hadm_id,stay_id,intime,outtime\n1,10,100,2026-01-01T00:00:00Z,2026-01-02T00:00:00Z\n2,20,200,2026-01-01T00:00:00Z,2026-01-02T00:00:00Z\n"));
+  const archive = join(directory, "mimic.zip"); assert.equal(spawnSync("zip", ["-q", "-r", archive, "release"], { cwd: directory }).status, 0);
+  const layer = join(directory, "layer", "derived"); await mkdir(layer, { recursive: true });
+  // Format 2: the length-of-stay row carries its admission's discharge time; a lab-like derived row of the admission without it is still bounded by the stay.
+  await writeFile(join(layer, "derived_events.csv.gz"), await gzipAsync("subject_id,hadm_id,stay_id,itemid,charttime,valuenum,dischtime\n1,10,,9000011,2026-01-09T00:00:00Z,8.5,2026-01-09T00:00:00Z\n2,20,,9000011,2026-01-05T00:00:00Z,4.2,2026-01-05T00:00:00Z\n2,20,,9000099,2026-01-04T00:00:00Z,1,\n"));
+  assert.equal(spawnSync("zip", ["-q", "-r", join(directory, "mimic-derived.zip"), "derived"], { cwd: join(directory, "layer") }).status, 0);
+  const derived = { id: "mimiciv_derived.derived_events", schema: "mimiciv_derived" as const, table: "derived_events", required_columns: ["subject_id", "hadm_id", "stay_id", "itemid", "charttime", "valuenum", "dischtime"] };
+  const manifest = (itemId: number, valueType: "continuous" | "binary"): ExecutionManifest => ({ schema_version: "2.0.0", manifest_id: "manifest:discharge", study_integrity_id: "sha256:test", data_model: "MIMIC-IV", study_family: "association", status: "ready", analysis_unit: { source_id: "mimiciv_icu.icustays", column: "stay_id" },
+    sources: [{ id: "mimiciv_icu.icustays", schema: "mimiciv_icu", table: "icustays", required_columns: ["subject_id", "hadm_id", "stay_id", "intime", "outtime"] }, derived],
+    joins: [{ left_source_id: "mimiciv_icu.icustays", right_source_id: derived.id, left_column: "stay_id", right_column: "stay_id", cardinality: "one_to_many" }],
+    variables: [
+      { role: "index_time", requested_label: "ICU admission", mapping_id: "index", mapping_version: "1", source_id: "mimiciv_icu.icustays", value_type: "date_time", value_rule: { kind: "direct", column: "intime" }, temporal_rule: "stay", missingness_rule: "exclude" },
+      { role: "outcome", requested_label: "outcome", mapping_id: "outcome", mapping_version: "1", source_id: derived.id, value_type: valueType, value_rule: { kind: "item_ids", id_column: "itemid", ids: [itemId], value_column: "valuenum" }, time_column: "charttime", ...(valueType === "binary" ? { contrast: { kind: "binary_presence" as const } } : {}), aggregation: valueType === "binary" ? "any" : "last", temporal_rule: "admission", missingness_rule: "exclude" },
+    ], time_windows: [{ purpose: "outcome", anchor: "index_time", end_event: "end_of_encounter" }], blockers: [] });
+  const stay = await new LocalExecutionGraphRunner().run(archive, manifest(9000011, "continuous"));
+  assert.deepEqual(stay.rows.map(({ analysis_id, outcome }) => [analysis_id, Number(outcome)]), [["100", 8.5], ["200", 4.2]], "both lengths of stay are kept although recorded after ICU discharge");
+  const other = await new LocalExecutionGraphRunner().run(archive, manifest(9000099, "binary"));
+  assert.deepEqual(other.rows.map(({ analysis_id, outcome }) => [analysis_id, outcome]), [["100", false], ["200", false]], "an event without the discharge time stays bounded by the ICU stay");
+});
+
 test("an ICU-stay analysis reads a derived event of the whole admission through the admission", async (context) => {
   const directory = await mkdtemp(join(tmpdir(), "mimic-derived-stay-")); context.after(() => rm(directory, { recursive: true, force: true }));
   const icu = join(directory, "release", "icu"); await mkdir(icu, { recursive: true });
@@ -476,7 +501,9 @@ test("a derived layer built from other diagnosis definitions than the current on
       { role: "exposure", requested_label: "kidney injury", mapping_id: "aki", mapping_version: "1", source_id: "mimiciv_derived.derived_events", value_type: "binary", value_rule: { kind: "item_ids", id_column: "itemid", ids: [9000001], value_column: "valuenum" }, time_column: "charttime", contrast: { kind: "binary_presence" }, temporal_rule: "stay", missingness_rule: "exclude" },
       { role: "outcome", requested_label: "death", mapping_id: "death", mapping_version: "1", source_id: "mimiciv_hosp.admissions", value_type: "binary", value_rule: { kind: "direct", column: "hospital_expire_flag" }, temporal_rule: "admission", missingness_rule: "exclude" },
     ], time_windows: [{ purpose: "exposure", anchor: "index_time", start_offset: 0, end_offset: 10, unit: "day" }], blockers: [] };
-  await build({ diagnosis_fingerprint: "aaaa", items: [9000001] });
+  await build({ format: 1, diagnosis_fingerprint: "aaaa", items: [9000001] });
+  await assert.rejects(() => new LocalExecutionGraphRunner({ expected_layer: { fingerprint: "aaaa", items: [9000001] } }).run(archive, manifest), /older format/u, "a layer of an older format is rebuilt");
+  await build({ format: 2, diagnosis_fingerprint: "aaaa", items: [9000001] });
   assert.equal((await new LocalExecutionGraphRunner({ expected_layer: { fingerprint: "aaaa", items: [9000001] } }).run(archive, manifest)).rows.length, 1, "the matching layer is read");
   await assert.rejects(() => new LocalExecutionGraphRunner({ expected_layer: { fingerprint: "aaaa", items: [9000001, 9000050] } }).run(archive, manifest), /lacks 1 derived item/u);
   await assert.rejects(() => new LocalExecutionGraphRunner({ expected_layer: { fingerprint: "bbbb", items: [] } }).run(archive, manifest), /other diagnosis definitions/u);
@@ -814,4 +841,114 @@ test("a description with no outcome-type characteristic and no grouping still ke
   const result = await new LocalExecutionGraphRunner().run(archive, manifest);
   assert.deepEqual(result.rows.map(({ analysis_id, characteristic_0 }) => [analysis_id, characteristic_0]), [["10", true], ["20", false], ["30", false]]);
   assert.deepEqual(result.quality.exclusion_reasons, {});
+});
+
+test("reads a table re-zipped without the top folder or uncompressed to .csv, as the data check accepts it", async (context) => {
+  const directory = await mkdtemp(join(tmpdir(), "mimic-layout-")); context.after(() => rm(directory, { recursive: true, force: true }));
+  const text = "subject_id,hadm_id,exposed,hospital_expire_flag\n1,10,1,1\n2,20,0,0\n";
+  const manifest: ExecutionManifest = { schema_version: "2.0.0", manifest_id: "manifest:layout", study_integrity_id: "sha256:layout", data_model: "MIMIC-IV", study_family: "association", status: "ready", analysis_unit: { source_id: "mimiciv_hosp.admissions", column: "hadm_id" }, sources: [{ id: "mimiciv_hosp.admissions", schema: "mimiciv_hosp", table: "admissions", required_columns: ["subject_id", "hadm_id", "exposed", "hospital_expire_flag"] }], joins: [], variables: [
+    { role: "exposure", requested_label: "exposure", mapping_id: "exposure", mapping_version: "1", source_id: "mimiciv_hosp.admissions", value_type: "binary", value_rule: { kind: "direct", column: "exposed" }, temporal_rule: "admission", missingness_rule: "exclude" },
+    { role: "outcome", requested_label: "death", mapping_id: "death", mapping_version: "1", source_id: "mimiciv_hosp.admissions", value_type: "binary", value_rule: { kind: "direct", column: "hospital_expire_flag" }, temporal_rule: "admission", missingness_rule: "exclude", contrast: { kind: "binary_presence" } },
+  ], time_windows: [], blockers: [] };
+  const layouts: Array<[string, ZipMember[]]> = [
+    ["no top folder", [{ name: "hosp/admissions.csv.gz", data: await gzipAsync(text) }]],
+    ["uncompressed and deflated", [{ name: "data/hosp/admissions.csv", data: text, method: "deflated" }]],
+  ];
+  for (const [name, members] of layouts) {
+    const archive = join(directory, `${name}.zip`); await writeFile(archive, buildZip(members));
+    const result = await new LocalExecutionGraphRunner().run(archive, manifest);
+    assert.deepEqual(result.rows, [{ analysis_id: "10", exposure: true, outcome: true }, { analysis_id: "20", exposure: false, outcome: false }], name);
+  }
+});
+
+/** A manifest on the admissions table that reads `column` as the exposure, with a source for each extra table. */
+const admissionsManifest = (column: string, extra: ExecutionManifest["sources"] = [], variables: ExecutionManifest["variables"] = []): ExecutionManifest => ({ schema_version: "2.0.0", manifest_id: "manifest:header", study_integrity_id: "sha256:header", data_model: "MIMIC-IV", study_family: "association", status: "ready", analysis_unit: { source_id: "mimiciv_hosp.admissions", column: "hadm_id" },
+  sources: [{ id: "mimiciv_hosp.admissions", schema: "mimiciv_hosp", table: "admissions", required_columns: ["subject_id", "hadm_id", column, "hospital_expire_flag"] }, ...extra],
+  joins: extra.map((source) => ({ left_source_id: "mimiciv_hosp.admissions", right_source_id: source.id, left_column: "subject_id", right_column: "subject_id", cardinality: "one_to_many" as const })),
+  variables: [
+    { role: "exposure", requested_label: "exposure", mapping_id: "exposure", mapping_version: "1", source_id: "mimiciv_hosp.admissions", value_type: "categorical", value_rule: { kind: "direct", column }, temporal_rule: "admission", missingness_rule: "exclude" },
+    { role: "outcome", requested_label: "death", mapping_id: "death", mapping_version: "1", source_id: "mimiciv_hosp.admissions", value_type: "binary", value_rule: { kind: "direct", column: "hospital_expire_flag" }, temporal_rule: "admission", missingness_rule: "exclude", contrast: { kind: "binary_presence" } },
+    ...variables,
+  ], time_windows: [], blockers: [] });
+const rejectsWith = async (work: () => Promise<unknown>, code: LocalDataError["code"]): Promise<LocalDataError> => {
+  try { await work(); } catch (error) { assert.ok(error instanceof LocalDataError, String(error)); assert.equal(error.code, code, error.message); assert.doesNotMatch(error.en, /\p{Script=Han}/u); return error; }
+  assert.fail(`expected a LocalDataError ${code}`);
+};
+
+test("a column a question reads that the table's header lacks stops it, naming the table and the column, instead of reading empty values", async (context) => {
+  const directory = await mkdtemp(join(tmpdir(), "mimic-header-")); context.after(() => rm(directory, { recursive: true, force: true }));
+  // insurance is a field of the schema catalog that the data check does not list: before, the run returned no rows and counted
+  // every admission as missing the exposure.
+  const archive = join(directory, "mimic.zip");
+  await writeFile(archive, buildZip([{ name: "mimic-iv-3.1/hosp/admissions.csv.gz", data: await gzipAsync("subject_id,hadm_id,hospital_expire_flag\n1,10,1\n2,20,0\n") }]));
+  const error = await rejectsWith(() => new LocalExecutionGraphRunner().run(archive, admissionsManifest("insurance")), "columns_missing");
+  assert.ok(error.zh.startsWith("数据文件里的 mimic-iv-3.1/hosp/admissions.csv.gz 缺少这些列：insurance，这个问题要用到它们，所以停下了。"), error.zh);
+  assert.match(error.zh, /请不要删除或改名任何列。请换回从 PhysioNet 下载的原版 hosp\/admissions 表。说明见 docs\/DATA_REQUIREMENTS\.md。$/u);
+  assert.match(error.en, /lacks these columns: insurance\. .*See docs\/DATA_REQUIREMENTS\.md\.$/u);
+  // A column only a variable reads (two variables on one table can declare different columns) is checked too.
+  const unlisted = admissionsManifest("hospital_expire_flag", [], [{ role: "covariate", requested_label: "language", mapping_id: "language", mapping_version: "1", source_id: "mimiciv_hosp.admissions", value_type: "categorical", value_rule: { kind: "direct", column: "language" }, temporal_rule: "admission", missingness_rule: "exclude" }]);
+  assert.match((await rejectsWith(() => new LocalExecutionGraphRunner().run(archive, unlisted), "columns_missing")).en, /lacks these columns: language\./u);
+  // With the column present the same manifest runs.
+  await writeFile(archive, buildZip([{ name: "mimic-iv-3.1/hosp/admissions.csv.gz", data: await gzipAsync("subject_id,hadm_id,insurance,hospital_expire_flag\n1,10,A,1\n2,20,B,0\n") }]));
+  assert.equal((await new LocalExecutionGraphRunner().run(archive, admissionsManifest("insurance"))).rows.length, 2);
+});
+
+test("an optional table missing from the zip stops the question that reads it in plain words, naming the table and what stops", async (context) => {
+  const directory = await mkdtemp(join(tmpdir(), "mimic-optional-")); context.after(() => rm(directory, { recursive: true, force: true }));
+  const archive = join(directory, "mimic.zip");
+  await writeFile(archive, buildZip([{ name: "mimic-iv-3.1/hosp/admissions.csv.gz", data: await gzipAsync("subject_id,hadm_id,insurance,hospital_expire_flag\n1,10,A,1\n") }]));
+  const omr = { id: "mimiciv_hosp.omr", schema: "mimiciv_hosp" as const, table: "omr", required_columns: ["subject_id", "result_name", "result_value"] };
+  const weight: ExecutionManifest["variables"][number] = { role: "covariate", requested_label: "weight", mapping_id: "weight", mapping_version: "1", source_id: omr.id, value_type: "continuous", value_rule: { kind: "matching_values", column: "result_name", values: ["Weight (Lbs)"] }, aggregation: "any", temporal_rule: "baseline", missingness_rule: "exclude" };
+  const error = await rejectsWith(() => new LocalExecutionGraphRunner().run(archive, admissionsManifest("insurance", [omr], [weight])), "table_missing");
+  assert.equal(error.zh, "数据文件里没有 hosp/omr（门诊测量（体重、身高、BMI、血压）），这个问题要用到它，所以停下了。这是一张可选的表：缺少它时，问到门诊记录里的体重、身高、BMI 或血压时会停下，其余问题照常。要回答这个问题，请把这张表按原来的文件夹和文件名（PhysioNet 原版是 mimic-iv-3.1/hosp/omr.csv.gz）放回 zip。说明见 docs/DATA_REQUIREMENTS.md。");
+  assert.match(error.en, /^hosp\/omr \(outpatient measurements .*\) is not in the data file, and this question needs it, so it stopped\. It is an optional table: without it, questions on outpatient weight, height, BMI or blood pressure stop; everything else works\./u);
+  assert.doesNotMatch(error.message, /Expected exactly one archive member/u);
+});
+
+test("the derived-layer messages name the layer after the archive, as setup and the data check do", async (context) => {
+  const directory = await mkdtemp(join(tmpdir(), "mimic-renamed-")); context.after(() => rm(directory, { recursive: true, force: true }));
+  const archive = join(directory, "my-data.zip");
+  await writeFile(archive, buildZip([{ name: "hosp/admissions.csv.gz", data: await gzipAsync("subject_id,hadm_id,admittime,hospital_expire_flag\n1,10,2026-01-01T00:00:00Z,1\n") }]));
+  const derived = { id: "mimiciv_derived.derived_events", schema: "mimiciv_derived" as const, table: "derived_events", required_columns: ["subject_id", "hadm_id", "itemid", "charttime", "valuenum"] };
+  const manifest: ExecutionManifest = { ...admissionsManifest("admittime", [derived], [{ role: "covariate", requested_label: "kidney injury", mapping_id: "aki", mapping_version: "1", source_id: derived.id, value_type: "binary", value_rule: { kind: "item_ids", id_column: "itemid", ids: [9000001], value_column: "valuenum" }, time_column: "charttime", aggregation: "any", temporal_rule: "stay", missingness_rule: "exclude" }]),
+    joins: [{ left_source_id: "mimiciv_hosp.admissions", right_source_id: derived.id, left_column: "hadm_id", right_column: "hadm_id", cardinality: "one_to_many" }] };
+  const layer = async (header: string, record?: unknown): Promise<void> => writeFile(join(directory, "my-data-derived.zip"), buildZip([
+    { name: "derived/derived_events.csv.gz", data: await gzipAsync(`${header}\n`) },
+    ...(record === undefined ? [] : [{ name: "derived/layer.json", data: JSON.stringify(record) }]),
+  ]));
+  // A layer with no record of its definitions: rebuild my-data-derived.zip, never mimic-iv-3.1-derived.zip.
+  await layer("subject_id,hadm_id,stay_id,itemid,charttime,valuenum");
+  const stale = await rejectsWith(() => new LocalExecutionGraphRunner({ expected_layer: { fingerprint: "aaaa", items: [] } }).run(archive, manifest), "derived_layer_stale");
+  // The fix is to run the install command again, which rebuilds the layer and keeps the old file: nothing is deleted by hand.
+  assert.ok(stale.zh.includes("请复制安装指南里“一条命令完成安装”那一步的整条命令（含 BUILD_DERIVED=1）重新运行：它会自动重建 MIMIC 数据文件旁边的 my-data-derived.zip，旧文件改名保留。"), stale.zh);
+  assert.ok(stale.en.includes("it rebuilds my-data-derived.zip next to the MIMIC data file by itself and keeps the old file under another name"), stale.en);
+  assert.doesNotMatch(stale.message, /mimic-iv-3\.1-derived\.zip/u);
+  // A layer whose events lack a column the question reads: rebuilt the same way.
+  await layer("subject_id,hadm_id,stay_id,itemid,charttime", { format: 2, diagnosis_fingerprint: "aaaa", items: [] });
+  const columns = await rejectsWith(() => new LocalExecutionGraphRunner({ expected_layer: { fingerprint: "aaaa", items: [] } }).run(archive, manifest), "derived_layer_stale");
+  assert.match(columns.zh, /^衍生变量层里的 derived\/derived_events\.csv\.gz 缺少这些列：valuenum，.*自动重建 MIMIC 数据文件旁边的 my-data-derived\.zip/u);
+  // No layer at all: named with the archive's own name too.
+  await rm(join(directory, "my-data-derived.zip"));
+  const missing = await rejectsWith(() => new LocalExecutionGraphRunner().run(archive, manifest), "derived_layer_missing");
+  assert.ok(missing.en.includes(join(directory, "my-data-derived.zip")), missing.en);
+});
+
+test("a prescription given by an excluded route is not counted: the same label by mouth is", async (context) => {
+  const directory = await mkdtemp(join(tmpdir(), "mimic-route-")); context.after(() => rm(directory, { recursive: true, force: true }));
+  const hosp = join(directory, "release", "hosp"); await mkdir(hosp, { recursive: true });
+  await writeFile(join(hosp, "admissions.csv.gz"), await gzipAsync("subject_id,hadm_id,admittime,hospital_expire_flag\n1,10,2026-01-01 00:00:00,0\n2,20,2026-01-01 00:00:00,1\n"));
+  await writeFile(join(hosp, "prescriptions.csv.gz"), await gzipAsync("subject_id,hadm_id,drug,starttime,route\n1,10,Hydrocortisone,2026-01-01 02:00:00,PO\n2,20,Hydrocortisone,2026-01-01 02:00:00,TP\n"));
+  const archive = join(directory, "mimic.zip"); assert.equal(spawnSync("zip", ["-q", "-r", archive, "release"], { cwd: directory }).status, 0);
+  const admissions = { id: "mimiciv_hosp.admissions", schema: "mimiciv_hosp" as const, table: "admissions", required_columns: ["subject_id", "hadm_id", "admittime", "hospital_expire_flag"] };
+  const drugs = { id: "mimiciv_hosp.prescriptions", schema: "mimiciv_hosp" as const, table: "prescriptions", required_columns: ["subject_id", "hadm_id", "drug", "starttime", "route"] };
+  const manifest: ExecutionManifest = { schema_version: "2.0.0", manifest_id: "manifest:route", study_integrity_id: "sha256:route", data_model: "MIMIC-IV", study_family: "association", status: "ready", analysis_unit: { source_id: admissions.id, column: "hadm_id" },
+    sources: [admissions, drugs], joins: [{ left_source_id: admissions.id, right_source_id: drugs.id, left_column: "hadm_id", right_column: "hadm_id", cardinality: "one_to_many" }],
+    time_windows: [{ purpose: "exposure", anchor: "index_time", start_offset: 0, end_offset: 24, unit: "hour" }],
+    variables: [
+      { role: "index_time", requested_label: "admission", mapping_id: "adm", mapping_version: "1", source_id: admissions.id, value_type: "date_time", value_rule: { kind: "direct", column: "admittime" }, time_column: "admittime", temporal_rule: "admission", missingness_rule: "exclude" },
+      { role: "exposure", requested_label: "Systemic corticosteroids", mapping_id: "steroids", mapping_version: "1", source_id: drugs.id, value_type: "binary", value_rule: { kind: "matching_values", column: "drug", values: ["Hydrocortisone"], except: [{ column: "route", values: ["TP", "BOTH EYES"] }] }, time_column: "starttime", contrast: { kind: "binary_presence" }, aggregation: "any", temporal_rule: "exposure window", missingness_rule: "absent" },
+      { role: "outcome", requested_label: "death", mapping_id: "death", mapping_version: "1", source_id: admissions.id, value_type: "binary", value_rule: { kind: "direct", column: "hospital_expire_flag" }, temporal_rule: "admission", missingness_rule: "exclude" },
+    ], blockers: [] };
+  const result = await new LocalExecutionGraphRunner().run(archive, manifest);
+  assert.deepEqual(result.rows.map(({ analysis_id, exposure }) => [analysis_id, exposure]), [["10", true], ["20", false]]);
 });

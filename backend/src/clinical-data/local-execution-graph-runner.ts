@@ -1,8 +1,13 @@
+import { clinicalTime } from "./clinical-time.js";
 import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
-import type { ExecutionManifest, ExecutionManifestVariable } from "../execution-manifest/index.js";
+import { basename } from "node:path";
+import type { ExecutionManifest, ExecutionManifestVariable, ExecutionValueRule } from "../execution-manifest/index.js";
 import type { StudyCondition } from "../research-design/index.js";
 import { streamArchiveRows, streamArchiveRowsFiltered, type LocalMimicRow } from "./local-analysis-inputs.js";
+import { DERIVED_LAYER_FORMAT } from "./derived-layer.js";
+import { derivedArchivePath, listArchiveMembers } from "./mimic-archive.js";
+import { LocalDataError, rebuildDerivedLayerText, requireSourceColumns, sourceMember } from "./source-tables.js";
 
 export interface ProjectedAnalysisRow extends LocalMimicRow { analysis_id: string; exposure?: unknown; outcome?: unknown; treatment?: unknown; }
 /** Which projected column carries which manifest variable (aggregate metadata only). */
@@ -12,13 +17,6 @@ export interface ProjectedColumn { column: string; role: ExecutionManifestVariab
 export interface LocalExecutionGraphResult { rows: ProjectedAnalysisRow[]; columns?: ProjectedColumn[]; quality: { source_rows: Record<string, number>; analysis_units: number; complete_rows: number; excluded_rows: number; exclusion_reasons: Record<string, number>; }; cohort_integrity_id: string; }
 const identifierPriority = ["stay_id", "hadm_id", "subject_id"] as const;
 
-const listArchiveMembers = async (archivePath: string): Promise<string[]> => new Promise((resolve, reject) => {
-  const child = spawn("unzip", ["-Z1", archivePath], { stdio: ["ignore", "pipe", "ignore"] }); const chunks: Buffer[] = [];
-  child.stdout.on("data", (chunk: Buffer) => chunks.push(chunk)); child.once("error", reject); child.once("close", (code) => code === 0 ? resolve(Buffer.concat(chunks).toString("utf8").split(/\r?\n/u).filter(Boolean)) : reject(new Error("Unable to inspect the local MIMIC archive.")));
-});
-const moduleDirectory = (schema: string): string => schema.replace(/^mimiciv_/u, "");
-/** The derived-variable layer sits next to the archive: mimic-iv-3.1.zip → mimic-iv-3.1-derived.zip (scripts/derived/build_derived.py). */
-export const derivedArchivePath = (archivePath: string): string => archivePath.replace(/\.zip$/u, "-derived.zip");
 const numeric = (value: unknown): number | undefined => value !== null && value !== "" && Number.isFinite(Number(value)) ? Number(value) : undefined;
 const toValue = (value: unknown, valueType: ExecutionManifestVariable["value_type"]): unknown => valueType === "binary" ? value === true || value === 1 || value === "1" || String(value).toLowerCase() === "true" : ["continuous", "count", "duration"].includes(valueType) ? numeric(value) : value;
 const aliasFor = (variable: ExecutionManifestVariable, counters: Record<string, number>): string => {
@@ -46,7 +44,7 @@ const timeUnitMs: Record<string, number> = { minute: 60_000, hour: 3_600_000, da
 /** Date-only values (e.g. patients.dod) are taken as the end of that day so same-day events stay after time zero. */
 const eventTimestamp = (value: unknown): number => {
   const text = String(value ?? "");
-  return /^\d{4}-\d{2}-\d{2}$/u.test(text) ? Date.parse(`${text}T23:59:59.999`) : Date.parse(text);
+  return /^\d{4}-\d{2}-\d{2}$/u.test(text) ? clinicalTime(`${text} 23:59:59.999`) : clinicalTime(text);
 };
 const DAY_MS = 86_400_000;
 /** Sums group weights; a present superseding group removes the groups it supersedes. No qualifying code scores 0. */
@@ -55,7 +53,7 @@ const codeScore = (groups: Array<{ group_id: string; weight: number; supersedes?
   for (const group of groups) if (active.has(group.group_id)) for (const replaced of group.supersedes ?? []) active.delete(replaced);
   return groups.reduce((sum, group) => sum + (active.has(group.group_id) ? group.weight : 0), 0);
 };
-const endOfDay = (time: number): number => { const date = new Date(time); date.setHours(23, 59, 59, 999); return date.getTime(); };
+const endOfDay = (time: number): number => { const date = new Date(time); date.setUTCHours(23, 59, 59, 999); return date.getTime(); };
 
 type ValueState = { value: unknown; count: number; time?: number; values?: number[] };
 const aggregate = (current: ValueState | undefined, next: unknown, method: ExecutionManifestVariable["aggregation"], time?: number): ValueState => {
@@ -115,7 +113,9 @@ export class LocalExecutionGraphRunner {
     }
     const members = await listArchiveMembers(archivePath);
     const derived = manifests.some((manifest) => manifest.sources.some((source) => source.schema === "mimiciv_derived"))
-      ? await listArchiveMembers(derivedArchivePath(archivePath)).catch(() => { throw new Error(`A derived variable is used but the derived-variable layer was not found next to the archive (${derivedArchivePath(archivePath)}). 缺少衍生变量层：请复制安装指南里“一条命令完成安装”那一步的整条命令（含 BUILD_DERIVED=1）再运行。/ Copy the whole command of the guide's "Install with one command" step (including BUILD_DERIVED=1) and run it again.`); })
+      ? await listArchiveMembers(derivedArchivePath(archivePath)).catch(() => { throw new LocalDataError("derived_layer_missing",
+        `这个问题要用到衍生变量，但 MIMIC 数据文件旁边没有衍生变量层（${derivedArchivePath(archivePath)}）。请复制安装指南里“一条命令完成安装”那一步的整条命令（含 BUILD_DERIVED=1）再运行。`,
+        `A derived variable is used, but the derived-variable layer was not found next to the archive (${derivedArchivePath(archivePath)}). Copy the whole command of the guide's "Install with one command" step (including BUILD_DERIVED=1) and run it again.`); })
       : [];
     if (derived.length && this.options.expected_layer) await this.checkLayer(archivePath);
     const prepared = manifests.map((manifest) => prepareManifest(manifest));
@@ -133,18 +133,21 @@ export class LocalExecutionGraphRunner {
   }
 
   private async checkLayer(archivePath: string): Promise<void> {
-    const rebuild = "衍生变量层需要重建：请删除 MIMIC 数据文件旁边的 mimic-iv-3.1-derived.zip，再复制安装指南里“一条命令完成安装”那一步的整条命令（含 BUILD_DERIVED=1）运行。/ Rebuild it: delete mimic-iv-3.1-derived.zip next to the MIMIC data file, then run the whole command of the guide's \"Install with one command\" step (including BUILD_DERIVED=1).";
+    // The layer is named after the archive (my-data.zip → my-data-derived.zip), as setup, Python and the data check name it.
+    const rebuild = rebuildDerivedLayerText(archivePath); const layerName = basename(derivedArchivePath(archivePath));
+    const stale = (zh: string, en: string): LocalDataError => new LocalDataError("derived_layer_stale", `${zh}需要重建：${rebuild.zh}`, `${en} Rebuild it: ${rebuild.en}`);
     const text = await new Promise<string>((resolve, reject) => {
       const child = spawn("unzip", ["-p", derivedArchivePath(archivePath), "derived/layer.json"], { stdio: ["ignore", "pipe", "ignore"] }); const chunks: Buffer[] = [];
       child.stdout.on("data", (chunk: Buffer) => chunks.push(chunk)); child.once("error", reject); child.once("close", () => resolve(Buffer.concat(chunks).toString("utf8")));
     });
-    let built: { diagnosis_fingerprint?: string; items?: number[] } | undefined;
-    try { built = JSON.parse(text) as { diagnosis_fingerprint?: string; items?: number[] }; } catch { built = undefined; }
-    if (!built?.diagnosis_fingerprint) throw new Error(`The derived-variable layer has no record of the definitions it was built from. ${rebuild}`);
+    let built: { format?: number; diagnosis_fingerprint?: string; items?: number[] } | undefined;
+    try { built = JSON.parse(text) as { format?: number; diagnosis_fingerprint?: string; items?: number[] }; } catch { built = undefined; }
+    if (built && (built.format ?? 1) < DERIVED_LAYER_FORMAT) throw stale(`衍生变量层 ${layerName} 是旧版格式（住院时长、再入院等按出院记录的项目缺少出院时间），`, `The derived-variable layer ${layerName} has an older format (admission-level items such as length of stay and readmission lack the discharge time).`);
+    if (!built?.diagnosis_fingerprint) throw stale(`衍生变量层 ${layerName} 没有记录建层时用的诊断定义，`, `The derived-variable layer ${layerName} has no record of the definitions it was built from.`);
     const expected = this.options.expected_layer!;
-    if (built.diagnosis_fingerprint !== expected.fingerprint) throw new Error(`The derived-variable layer was built from other diagnosis definitions than the current ones. ${rebuild}`);
+    if (built.diagnosis_fingerprint !== expected.fingerprint) throw stale(`衍生变量层 ${layerName} 是按另一套诊断定义建的，和现在的定义不一致，`, `The derived-variable layer ${layerName} was built from other diagnosis definitions than the current ones.`);
     const present = new Set(built.items ?? []); const missing = expected.items.filter((item) => !present.has(item));
-    if (missing.length) throw new Error(`The derived-variable layer lacks ${missing.length} derived item(s) the concept pack uses (for example ${missing[0]}). ${rebuild}`);
+    if (missing.length) throw stale(`衍生变量层 ${layerName} 缺少概念包用到的 ${missing.length} 个衍生项目（例如 ${missing[0]}），`, `The derived-variable layer ${layerName} lacks ${missing.length} derived item(s) the concept pack uses (for example ${missing[0]}).`);
   }
 
   private async scan(archivePath: string, members: string[], group: PreparedManifest[], derivedMembers: string[] = []): Promise<ScanState> {
@@ -164,13 +167,13 @@ export class LocalExecutionGraphRunner {
       if (next < 0) throw new Error("The execution manifests have a join that cannot be ordered.");
       ordered.push(...pending.splice(next, 1));
     }
+    // A raw table is found as the readers and the data check find it (mimic-archive.ts); the derived layer has one fixed layout. A
+    // missing table, or a column the question reads that its header lacks, stops here in plain words (source-tables.ts) before any
+    // row is read: a column the data check does not list (a catalog field, an optional table) would otherwise read as empty values.
     const memberBySource = new Map<string, string>();
-    for (const id of ordered) {
-      const source = sources.get(id)!;
-      const isDerived = source.schema === "mimiciv_derived";
-      const suffix = `/${moduleDirectory(source.schema)}/${source.table}.csv.gz`; const matches = (isDerived ? derivedMembers : members).filter((member) => isDerived ? member === `derived/${source.table}.csv.gz` : member.endsWith(suffix));
-      if (matches.length !== 1) throw new Error(`Expected exactly one archive member for ${source.id}.`); memberBySource.set(source.id, matches[0]!);
-    }
+    for (const id of ordered) { const source = sources.get(id)!; memberBySource.set(id, await sourceMember(archivePath, source.schema === "mimiciv_derived" ? derivedMembers : members, source)); }
+    const needed = columnsBySource(group);
+    await Promise.all(ordered.map((id) => requireSourceColumns(archivePath, memberBySource.get(id)!, sources.get(id)!, [...(needed.get(id) ?? [])])));
     const computations = new Map<string, Computation>();
     for (const item of group) for (const computation of item.computations) { const id = `${computation.key}|${computation.signature}`; if (!computations.has(id)) computations.set(id, computation); }
     const units = new Map<string, Unit>(); const indexes = new Map<string, Map<string, Set<string>>>(); const sourceRows: Record<string, number> = {};
@@ -213,6 +216,28 @@ export class LocalExecutionGraphRunner {
     return { units, source_rows: sourceRows };
   }
 }
+
+/** The columns a value rule reads from its source's rows. */
+const ruleColumns = (rule: ExecutionValueRule): string[] => rule.kind === "direct" ? [rule.column]
+  : rule.kind === "item_ids" ? [rule.id_column, rule.value_column]
+    : rule.kind === "weighted_amount" ? [rule.id_column, rule.value_column, rule.unit_column]
+      : rule.kind === "codes" || rule.kind === "code_score" ? [rule.code_column, rule.version_column]
+        : [rule.column, ...(rule.also ?? []).map(({ column }) => column), ...(rule.except ?? []).map(({ column }) => column)];
+/**
+ * The columns one scan reads from each source, by source id: the columns the manifests declare (required_columns) and those their
+ * variables, joins and analysis unit read. Two variables on one table can declare different columns, so the union is taken.
+ */
+const columnsBySource = (group: readonly PreparedManifest[]): Map<string, Set<string>> => {
+  const columns = new Map<string, Set<string>>();
+  const add = (sourceId: string, names: ReadonlyArray<string | undefined>): void => { const set = columns.get(sourceId) ?? new Set<string>(); for (const name of names) if (name) set.add(name); columns.set(sourceId, set); };
+  for (const { manifest } of group) {
+    for (const source of manifest.sources) add(source.id, source.required_columns);
+    for (const join of manifest.joins) { add(join.left_source_id, [join.left_column]); add(join.right_source_id, [join.right_column]); }
+    if (manifest.analysis_unit) add(manifest.analysis_unit.source_id, [manifest.analysis_unit.column]);
+    for (const variable of manifest.variables) add(variable.source_id, [variable.time_column, ...ruleColumns(variable.value_rule)]);
+  }
+  return columns;
+};
 
 type Unit = { identifiers: Map<string, string>; values: Map<string, ValueState> };
 type ScanState = { units: Map<string, Unit>; source_rows: Record<string, number> };
@@ -320,7 +345,7 @@ const processValue = (unit: Unit, computation: Computation, row: LocalMimicRow, 
   }
   else {
     const matches = (column: string, values: string[]): boolean => values.some((value) => String(row[column]).toLocaleLowerCase() === value.toLocaleLowerCase());
-    raw = matches(rule.column, rule.values) && (rule.also ?? []).every(({ column, values }) => matches(column, values)) ? true : undefined;
+    raw = matches(rule.column, rule.values) && (rule.also ?? []).every(({ column, values }) => matches(column, values)) && !(rule.except ?? []).some(({ column, values }) => matches(column, values)) ? true : undefined;
   }
   if (raw === undefined || raw === null || raw === "") return;
   const value = toValue(raw, variable.value_type); if (value === undefined) return;
@@ -328,12 +353,12 @@ const processValue = (unit: Unit, computation: Computation, row: LocalMimicRow, 
   if (variable.valid_range && typeof value === "number" && ((variable.valid_range.min !== undefined && value <= variable.valid_range.min) || (variable.valid_range.max !== undefined && value >= variable.valid_range.max))) return;
   const eventTime = variable.time_column ? eventTimestamp(row[variable.time_column]) : undefined; const indexState = unit.values.get(indexKey);
   if (scope === "later_stay") {
-    if (value === true && Number.isFinite(eventTime) && indexState && eventTime! < Date.parse(String(indexState.value))) unit.values.set(`${key}:before_follow_up`, { value: true, count: 1 });
+    if (value === true && Number.isFinite(eventTime) && indexState && eventTime! < clinicalTime(String(indexState.value))) unit.values.set(`${key}:before_follow_up`, { value: true, count: 1 });
     return;
   }
   if (variable.derivation) {
     if (!Number.isFinite(eventTime) || !indexState) return;
-    const origin = Date.parse(String(indexState.value));
+    const origin = clinicalTime(String(indexState.value));
     if (!Number.isFinite(origin)) throw new Error(`The index-time mapping for ${variable.requested_label} did not produce a timestamp.`);
     for (const [endpoint, definition] of [["baseline", variable.derivation.baseline], ["follow_up", variable.derivation.follow_up]] as const) {
       const window = computation.derivation_windows?.[endpoint];
@@ -357,12 +382,12 @@ const processValue = (unit: Unit, computation: Computation, row: LocalMimicRow, 
   // outcome window.
   const followUpStartMs = flagsBeforeFollowUp(computation) ? computation.prediction_ms ?? computation.landmark_ms : undefined;
   if (followUpStartMs && value === true && Number.isFinite(eventTime) && indexState) {
-    const origin = Date.parse(String(indexState.value));
+    const origin = clinicalTime(String(indexState.value));
     if (eventTime! < origin + followUpStartMs && (eventTime! >= origin || encounterRow)) { unit.values.set(`${key}:before_follow_up`, { value: true, count: 1 }); return; }
   }
-  if (computation.landmark_ms && Number.isFinite(eventTime) && indexState && eventTime! < Date.parse(String(indexState.value)) + computation.landmark_ms) return;
+  if (computation.landmark_ms && Number.isFinite(eventTime) && indexState && eventTime! < clinicalTime(String(indexState.value)) + computation.landmark_ms) return;
   if (window && Number.isFinite(eventTime) && indexState) {
-    const origin = Date.parse(String(indexState.value));
+    const origin = clinicalTime(String(indexState.value));
     if (!Number.isFinite(origin)) throw new Error(`The index-time mapping for ${variable.requested_label} did not produce a timestamp.`);
     if (!("end_offset" in window)) {
       if (!(["hadm_id", "stay_id"] as string[]).includes(analysisColumn)) throw new Error(`Encounter-bounded extraction requires an encounter-level analysis unit for ${variable.requested_label}.`);
@@ -411,8 +436,8 @@ const finalize = (prepared: PreparedManifest, scan: ScanState): LocalExecutionGr
   const eligible: string[] = []; let noTimeZero = 0;
   const needsTimeZero = variables.some(({ role }) => role === "index_time");
   for (const [analysis_id, unit] of units) { const values = viewOf(unit, keys);
-    if (needsTimeZero && !Number.isFinite(Date.parse(String(values.get("index_time")?.value ?? "")))) { noTimeZero += 1; continue; }
-    if (followUpStartMs) { const origin = Date.parse(String(values.get("index_time")?.value ?? "")); const end = Number(values.get("index_end")?.value); if (Number.isFinite(origin) && Number.isFinite(end) && end < origin + followUpStartMs) { beforeLandmark += 1; continue; } }
+    if (needsTimeZero && !Number.isFinite(clinicalTime(String(values.get("index_time")?.value ?? "")))) { noTimeZero += 1; continue; }
+    if (followUpStartMs) { const origin = clinicalTime(String(values.get("index_time")?.value ?? "")); const end = Number(values.get("index_end")?.value); if (Number.isFinite(origin) && Number.isFinite(end) && end < origin + followUpStartMs) { beforeLandmark += 1; continue; } }
     if (eventOutcomeAliases.some((alias) => values.get(`${alias}:before_follow_up`))) { if (predictionMs) outcomeBeforePrediction += 1; else outcomeBeforeLandmark += 1; continue; }
     if (manifest.population_predicate && !evaluateCondition(manifest.population_predicate, values)) { notInPopulation += 1; continue; }
     eligible.push(analysis_id);
@@ -423,7 +448,7 @@ const finalize = (prepared: PreparedManifest, scan: ScanState): LocalExecutionGr
   if (manifest.extraction?.unit_selection === "first_per_subject") {
     const earliest = new Map<string, { id: string; at: number }>();
     const subjectOf = (id: string): string | undefined => [...units.get(id)!.identifiers].find(([key]) => key.endsWith(":subject_id"))?.[1];
-    const indexAt = (id: string): number => Date.parse(String(viewOf(units.get(id)!, keys).get("index_time")?.value ?? "")) || Number.POSITIVE_INFINITY;
+    const indexAt = (id: string): number => clinicalTime(String(viewOf(units.get(id)!, keys).get("index_time")?.value ?? "")) || Number.POSITIVE_INFINITY;
     for (const id of eligible) {
       const subject = subjectOf(id); if (!subject) continue;
       const current = earliest.get(subject); const at = indexAt(id);
@@ -444,7 +469,7 @@ const finalize = (prepared: PreparedManifest, scan: ScanState): LocalExecutionGr
     const outcomeAliases = variables.filter(({ role }) => role === "outcome").map(({ alias }) => alias);
     for (const row of rows) {
       const values = viewOf(units.get(row.analysis_id)!, keys);
-      const origin = Date.parse(String(values.get("index_time")?.value ?? "")) + landmarkMs;
+      const origin = clinicalTime(String(values.get("index_time")?.value ?? "")) + landmarkMs;
       if (!Number.isFinite(origin)) { delete (row as Record<string, unknown>).outcome; continue; }
       const eventTimes = outcomeAliases.map((alias) => values.get(alias)).filter((state) => state && state.value !== false && state.time !== undefined).map((state) => state!.time!);
       const eventAt = eventTimes.length ? Math.min(...eventTimes) : undefined;

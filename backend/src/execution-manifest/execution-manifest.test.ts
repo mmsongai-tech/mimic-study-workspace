@@ -255,3 +255,18 @@ test("a description's characteristics are marked, a yes/no one is a record prese
   assert.equal(ageVariable?.contrast, undefined);
   assert.equal(result.extraction?.outcome_timing, undefined);
 });
+
+test("a cut-off on a reviewed measurement with a declared unit runs without an aggregate profile; another unit is a conflict", () => {
+  const build = (unit: string) => {
+    const age = record("age", "patients", ["subject_id", "anchor_age"], "continuous"); age.definition.unit = "year";
+    const mapping = review([{ role: "exposure", mapping: age }]);
+    mapping.variables[0]!.role = "population"; mapping.variables[0]!.condition_id = "population.adult";
+    mapping.variables[0]!.semantic_condition = { condition_id: "population.adult", source_text: "adult", kind: "numeric_comparison", concept: "age", operator: "gte", value: 18, unit };
+    return compileExecutionManifest({ study: { schema_version: "1.0.0", intent_family: "association", population: { description: "Adults", criteria: mapping.variables[0]!.semantic_condition } }, mapping, catalog });
+  };
+  const same = build("Year");
+  assert.ok(!same.blockers.some(({ code }) => code === "DATA_EVIDENCE_MISSING" || code === "CONDITION_BINDING_MISSING"), JSON.stringify(same.blockers));
+  assert.ok(same.variables.some(({ condition_id }) => condition_id === "population.adult"));
+  const other = build("month");
+  assert.ok(other.blockers.some(({ code, message }) => code === "UNIT_CONFLICT" && message.includes("year")));
+});

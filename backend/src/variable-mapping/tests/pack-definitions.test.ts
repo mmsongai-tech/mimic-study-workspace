@@ -38,3 +38,14 @@ test("an eye-drop beta blocker is not counted as a systemic beta blocker", async
   assert.ok(!ingredients("beta_blockers").includes("timolol") && !ingredients("beta_blockers").includes("betaxolol"), "timolol and betaxolol are used almost only as glaucoma eye drops");
   assert.deepEqual(ingredients("ophthalmic_beta_blockers").sort(), ["betaxolol", "timolol"]);
 });
+
+test("every built-in entry whose content changed has a raised mapping_version", async () => {
+  const { seedContentDigest } = await import("../index.js");
+  const pack = await readJson<{ mappings: Array<Parameters<typeof seedContentDigest>[0] & { mapping_id: string; mapping_version: string }> }>("../../../../config/mappings/mimic-iv-core.json");
+  const lock = await readJson<Record<string, { mapping_version: string; content_sha256: string }>>("../../../../config/mappings/mimic-iv-core.versions.json");
+  // An installed store keeps its copy of an entry whose version did not change, so an edit without a raised version never reaches it.
+  const unraised = pack.mappings.filter((entry) => lock[entry.mapping_id]?.mapping_version === entry.mapping_version && lock[entry.mapping_id]!.content_sha256 !== seedContentDigest(entry)).map(({ mapping_id }) => mapping_id);
+  assert.deepEqual(unraised, [], "raise mapping_version of these entries, then run npm run mappings:lock");
+  const unlocked = pack.mappings.filter((entry) => lock[entry.mapping_id]?.mapping_version !== entry.mapping_version).map(({ mapping_id }) => mapping_id);
+  assert.deepEqual(unlocked, [], "run npm run mappings:lock to record the raised versions");
+});

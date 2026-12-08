@@ -60,7 +60,7 @@ export { ResearchDesignModelError } from "./research-design-model.js";
 export { createResearchDesignTemplateRegistry, RegisteredResearchDesignTemplateRegistry } from "./research-design-template.js";
 export type { ResearchDesignTemplate, ResearchDesignTemplateContext, ResearchDesignTemplateRegistry } from "./research-design-template.js";
 export type { ResearchDesignModel, ResearchDesignModelFailureCode } from "./research-design-model.js";
-export type { AnalysisObjectiveDefinition, AnalysisObjectiveSet, EffectModifierDefinition, MeasurementDifferenceDefinition, OutcomeStructure, RequestedAnalysisObjective, ResearchIntent, StudyCondition, StudySpec, StudyVariable, TimeWindow } from "./study-spec.js";
+export type { AnalysisObjectiveDefinition, AnalysisObjectiveSet, EffectModifierDefinition, MeasurementDifferenceDefinition, OutcomeStructure, RequestedAnalysisObjective, ResearchIntent, StatedGroup, StudyCondition, StudySpec, StudyVariable, TimeWindow } from "./study-spec.js";
 export { listStudyConditions, validateStudyCondition } from "./study-condition.js";
 export { followUpEnd, MINIMUM_FOLLOW_UP_HOURS, restateWindows } from "./study-spec.js";
 export type { StudyConditionIssue } from "./study-condition.js";

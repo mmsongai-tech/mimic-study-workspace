@@ -3,12 +3,13 @@ import type { ClarifyPolicy } from "../question-clarification/index.js";
 import { randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { lockQuestionPlan, type PlanChoices, type PlanOptionChoice, type QuestionPlanDraft } from "../question-pipeline/index.js";
+import { lockQuestionPlan, openQuestions, type PlanChoices, type PlanOptionChoice, type QuestionPlanDraft } from "../question-pipeline/index.js";
 import { readRunProgress, type RunProgressEvent } from "./run-progress-file.js";
 
 /**
  * queued → drafting → awaiting_confirmation → (confirm) queued → running → completed. With auto_confirm the draft is
- * locked with the recommended methods and runs without waiting. Re-analyses of a completed run skip the draft.
+ * locked with the recommended methods and runs without waiting, unless it has open questions (question-plan openQuestions): then
+ * it waits for the researcher's answers, which start the question again with auto_confirm. Re-analyses of a completed run skip the draft.
  */
 export type RunStatus = "queued" | "drafting" | "awaiting_confirmation" | "running" | "completed" | "failed" | "cancelled";
 export interface QuestionRunRecord {
@@ -22,8 +23,10 @@ export interface QuestionRunRecord {
   methods?: Record<string, string>;
   /** Design-option choices for a re-analysis; a plan without an entry keeps its own design defaults. */
   options?: Record<string, PlanOptionChoice>;
-  /** Lock the draft with the recommended methods and run it without waiting for confirmation. */
+  /** Lock the draft with the recommended methods and run it without waiting for confirmation, unless it has open questions. */
   auto_confirm?: boolean;
+  /** How many questions the draft left for the researcher; a draft with any waits for them even with auto_confirm. */
+  open_questions?: number;
   /** What to do with an outcome that names nothing measurable: ask the researcher (default) or choose a reading for a test run. */
   clarify?: ClarifyPolicy;
   /** Variables (see acceptKey) whose broader concept the researcher accepted when the mapping only partly covered them. */
@@ -161,7 +164,7 @@ export class QuestionRunJobService {
     }
     const now = (this.dependencies.now?.() ?? new Date()).toISOString();
     const id = `${now.slice(0, 10)}-${randomUUID().slice(0, 8)}`;
-    const record: QuestionRunRecord = { id, question: reanalysedQuestion ?? question, status: "queued", created_at: now, updated_at: now, progress: [], ...(input.reanalysis_of ? { reanalysis_of: input.reanalysis_of } : {}), ...(input.methods ? { methods: input.methods } : {}), ...(input.options ? { options: input.options } : {}), ...(input.auto_confirm ? { auto_confirm: true } : {}), ...(input.clarify && input.clarify !== "ask" ? { clarify: input.clarify } : {}), ...(input.accept?.length ? { accept: input.accept } : {}), ...(input.session_owner ? { session_owner: input.session_owner } : {}) };
+    const record: QuestionRunRecord = { id, question: reanalysedQuestion ?? question, status: "queued", created_at: now, updated_at: now, progress: [], ...(input.reanalysis_of ? { reanalysis_of: input.reanalysis_of } : {}), ...(input.methods ? { methods: input.methods } : {}), ...(input.options ? { options: input.options } : {}), ...(input.auto_confirm ? { auto_confirm: true } : {}), ...(input.clarify && input.clarify !== "ask" ? { clarify: input.clarify } : {}), ...(input.accept?.length ? { accept: input.accept.map((key) => { const at = key.indexOf("|"); return at < 0 ? key : `${key.slice(0, at)}|${key.slice(at + 1).toLowerCase()}`; }) } : {}), ...(input.session_owner ? { session_owner: input.session_owner } : {}) };
     await mkdir(this.directoryOf(id), { recursive: true });
     await this.write(record);
     this.queue.push({ id, kind: input.reanalysis_of ? "run" : "draft" });
@@ -270,8 +273,9 @@ export class QuestionRunJobService {
           await this.update(id, { status: "completed", ...(summary ? { result_summary: summary } : {}) });
           continue;
         }
-        await this.update(id, { status: "awaiting_confirmation" });
-        if (record.auto_confirm) {
+        const open = openQuestions(await this.plan(id) ?? { frame_set: { schema_version: "1.0.0", original_question: "", frames: [] } }).length;
+        await this.update(id, { status: "awaiting_confirmation", ...(open ? { open_questions: open } : {}) });
+        if (record.auto_confirm && !open) {
           try { await this.confirm(id, {}, "automatic"); }
           catch (error) { await this.update(id, { status: "failed", error: error instanceof Error ? error.message : "The plan could not be confirmed." }); }
         }

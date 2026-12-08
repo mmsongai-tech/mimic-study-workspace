@@ -151,7 +151,8 @@ with the snapshot. A larger model reduces how often a plan needs correcting; it 
 | `[todo] Ollama is not running` | The model server is not started | `ollama serve` (or open the Ollama app) |
 | `[todo] model … is not installed` | Model not pulled | `ollama pull <model>` |
 | Run fails at once with "Set MIMIC_LOCAL_ARCHIVE" | The path is not set for the server | Start with `MIMIC_LOCAL_ARCHIVE=/path/to/mimic-iv-3.1.zip` |
-| "Expected exactly one archive member" | The zip is not the official MIMIC-IV 3.1 layout | Use the unmodified PhysioNet zip |
+| A data-check `[todo]` (setup) or `[停止]` (start) naming a table, a column or a member | The zip lacks something the platform reads, or holds it in a form the readers cannot use | Do what the message says; [DATA_REQUIREMENTS.md](DATA_REQUIREMENTS.md) lists what is needed and which changes are fine |
+| "Expected exactly one archive member" | A table is missing or in the zip twice (an archive the data check would have stopped) | Run setup or start again for the data check's message; [DATA_REQUIREMENTS.md](DATA_REQUIREMENTS.md) |
 | R step fails with a missing package | R package not installed | `Rscript scripts/install-r-packages.R` |
 | Reports have no Word file | `.venv` missing | `bash scripts/setup-new-machine.sh` |
 | Planning takes many minutes | A question with dozens of analyses maps every variable | Wait; a 28-analysis question can take 15 minutes with the 7B model |

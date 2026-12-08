@@ -30,6 +30,13 @@ test("a treatment with no purpose in the catalog is offered the general readings
   assert.deepEqual(readings.map(({ id }) => id), ["in_hospital_death", "hospital_stay", "readmission_30d"]);
 });
 
+test("a vague prognosis is offered the general readings only, even in a population a treatment purpose fits", () => {
+  for (const [sub, text] of [["高血压合并房颤患者预后的性别差异", "预后"], ["prognosis of atrial fibrillation in hypertension by sex", "prognosis"], ["高血压患者使用β受体阻滞剂的结局", "结局"]] as const) {
+    const readings = readingsFor(frame({ sub_question: sub, outcome: { text, verbatim: true }, population: { text: "高血压合并房颤", verbatim: true }, exposure: { text: "β受体阻滞剂", verbatim: true } }), catalog);
+    assert.deepEqual(readings.map(({ id }) => id), ["in_hospital_death", "hospital_stay", "readmission_30d"], sub);
+  }
+});
+
 test("an offer writes each reading into the question; the other aims keep their words", () => {
   const question = `A药降低死亡率吗？${alpha.sub_question}`;
   const [offer] = clarificationOffers(question, [alpha], catalog);

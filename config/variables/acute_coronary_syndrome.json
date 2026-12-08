@@ -1,0 +1,261 @@
+{
+  "schema_version": "1.0.0",
+  "version": "1.0.0",
+  "status": "team_reviewed",
+  "author": "platform-team",
+  "definition_id": "acute_coronary_syndrome",
+  "kind": "diagnosis",
+  "labels": {
+    "en": "Acute coronary syndrome",
+    "zh": "急性冠脉综合征"
+  },
+  "synonyms": [
+    "acute coronary syndrome",
+    "ACS",
+    "acute coronary syndromes",
+    "急性冠状动脉综合征",
+    "急性冠脉综合症",
+    "ACS患者"
+  ],
+  "meaning": "Coded acute coronary syndrome: acute myocardial infarction (ICD-9 410; ICD-10 I21, I22), unstable angina or intermediate coronary syndrome (411.1; I20.0) and other acute ischemic heart disease (I24, except Dressler syndrome I24.1). Diagnosis codes carry no date.",
+  "diagnosis": {
+    "codes": [
+      {
+        "code": "41000",
+        "version": 9
+      },
+      {
+        "code": "41001",
+        "version": 9
+      },
+      {
+        "code": "41002",
+        "version": 9
+      },
+      {
+        "code": "41010",
+        "version": 9
+      },
+      {
+        "code": "41011",
+        "version": 9
+      },
+      {
+        "code": "41012",
+        "version": 9
+      },
+      {
+        "code": "41020",
+        "version": 9
+      },
+      {
+        "code": "41021",
+        "version": 9
+      },
+      {
+        "code": "41022",
+        "version": 9
+      },
+      {
+        "code": "41030",
+        "version": 9
+      },
+      {
+        "code": "41031",
+        "version": 9
+      },
+      {
+        "code": "41032",
+        "version": 9
+      },
+      {
+        "code": "41040",
+        "version": 9
+      },
+      {
+        "code": "41041",
+        "version": 9
+      },
+      {
+        "code": "41042",
+        "version": 9
+      },
+      {
+        "code": "41050",
+        "version": 9
+      },
+      {
+        "code": "41051",
+        "version": 9
+      },
+      {
+        "code": "41052",
+        "version": 9
+      },
+      {
+        "code": "41060",
+        "version": 9
+      },
+      {
+        "code": "41061",
+        "version": 9
+      },
+      {
+        "code": "41062",
+        "version": 9
+      },
+      {
+        "code": "41070",
+        "version": 9
+      },
+      {
+        "code": "41071",
+        "version": 9
+      },
+      {
+        "code": "41072",
+        "version": 9
+      },
+      {
+        "code": "41080",
+        "version": 9
+      },
+      {
+        "code": "41081",
+        "version": 9
+      },
+      {
+        "code": "41082",
+        "version": 9
+      },
+      {
+        "code": "41090",
+        "version": 9
+      },
+      {
+        "code": "41091",
+        "version": 9
+      },
+      {
+        "code": "41092",
+        "version": 9
+      },
+      {
+        "code": "4111",
+        "version": 9
+      },
+      {
+        "code": "I200",
+        "version": 10
+      },
+      {
+        "code": "I21",
+        "version": 10
+      },
+      {
+        "code": "I210",
+        "version": 10
+      },
+      {
+        "code": "I2101",
+        "version": 10
+      },
+      {
+        "code": "I2102",
+        "version": 10
+      },
+      {
+        "code": "I2109",
+        "version": 10
+      },
+      {
+        "code": "I211",
+        "version": 10
+      },
+      {
+        "code": "I2111",
+        "version": 10
+      },
+      {
+        "code": "I2119",
+        "version": 10
+      },
+      {
+        "code": "I212",
+        "version": 10
+      },
+      {
+        "code": "I2121",
+        "version": 10
+      },
+      {
+        "code": "I2129",
+        "version": 10
+      },
+      {
+        "code": "I213",
+        "version": 10
+      },
+      {
+        "code": "I214",
+        "version": 10
+      },
+      {
+        "code": "I219",
+        "version": 10
+      },
+      {
+        "code": "I21A",
+        "version": 10
+      },
+      {
+        "code": "I21A1",
+        "version": 10
+      },
+      {
+        "code": "I21A9",
+        "version": 10
+      },
+      {
+        "code": "I22",
+        "version": 10
+      },
+      {
+        "code": "I220",
+        "version": 10
+      },
+      {
+        "code": "I221",
+        "version": 10
+      },
+      {
+        "code": "I222",
+        "version": 10
+      },
+      {
+        "code": "I228",
+        "version": 10
+      },
+      {
+        "code": "I229",
+        "version": 10
+      },
+      {
+        "code": "I24",
+        "version": 10
+      },
+      {
+        "code": "I240",
+        "version": 10
+      },
+      {
+        "code": "I248",
+        "version": 10
+      },
+      {
+        "code": "I249",
+        "version": 10
+      }
+    ]
+  }
+}

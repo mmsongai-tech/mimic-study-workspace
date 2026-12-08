@@ -9,7 +9,7 @@ Usage:
   python3 scripts/build-core-concepts.py --dictionaries DIR [--write]
     DIR holds d_icd_diagnoses.csv, d_items.csv and d_labitems.csv extracted from the MIMIC-IV archive
     (dictionaries only, no patient data). Without --write the entries are printed; with it the pack is updated.
-Status: written by the coding agent on 2026-09-27 from mimic-code and published definitions; pending clinical review.
+Status: written by the coding agent on 2026-09-27 from mimic-code and published definitions; not reviewed by a clinician: every report states the definition it used.
 """
 import argparse, re
 import csv
@@ -18,16 +18,16 @@ import os
 import sys
 
 PACK = os.path.join(os.path.dirname(__file__), "..", "config", "mappings", "mimic-iv-core.json")
-PACK_VERSION = "1.11.3"
+PACK_VERSION = "1.13.0"
 # Bump whenever a regenerated run's output actually differs from the last run that used this same version: the
 # mapping store refuses to silently overwrite a stored row when its mapping_version matches but its content
 # differs (by design, to catch accidental drift) — so a content change with no version bump gets stuck forever
 # in any store that was already seeded from the pre-change pack. This bump (aggregation added to several EVENTS
 # concepts, plus this run's new entries) is exactly that kind of change.
-ENTRY_VERSION = "1.2.3"
+ENTRY_VERSION = "1.2.10"  # 1.2.10: AKI stage concept; 1.2.9: eGFR answers "renal function"; 1.2.8: urine output keeps a charted 0 mL (anuria); 1.2.7: derived events read the admission discharge time; 1.2.4: measured values declare their recorded unit; 1.2.5: no "pending clinical review" (the platform runs without one); 1.2.6: length of stay and ventilation duration synonyms
 # Items of the archive that hand-maintained pack entries lacked (counted in MIMIC-IV 3.1: 225309 and 225310 each have hundreds of thousands of records).
 ITEM_PATCHES = {"systolic_blood_pressure": [225309], "diastolic_blood_pressure": [225310]}
-REVIEW = "Core concept library 2026-09-27 (scripts/build-core-concepts.py); pending clinical review."
+REVIEW = "Core concept library 2026-09-27 (scripts/build-core-concepts.py), from mimic-code and published definitions."
 
 # (concept_id, en, zh, synonyms, ICD-9 items, ICD-10 items, note). Items: "038", "995.91", "250.1", "I48.1", "J12-J18".
 DIAGNOSES = [
@@ -50,11 +50,36 @@ DIAGNOSES = [
      "Ischemic or hemorrhagic stroke (subarachnoid, intracerebral, cerebral infarction)."),
     ("heart_failure", "Heart failure", "心力衰竭", ["congestive heart failure", "CHF", "心衰", "充血性心力衰竭"],
      ["428", "402.01", "402.11", "402.91", "404.01", "404.03", "404.11", "404.13", "404.91", "404.93", "398.91"], ["I50", "I11.0", "I13.0", "I13.2", "I09.81", "I97.13"], "Heart failure including hypertensive, rheumatic and postprocedural heart failure."),
+    # MIMIC-IV has no structured ejection fraction; the heart-failure type is coded (ICD-9 428.2x/428.3x, ICD-10 I50.2x/I50.3x), the proxy used in claims and MIMIC studies.
+    ("heart_failure_preserved_ef", "Heart failure with preserved ejection fraction (coded diastolic heart failure)", "射血分数保留型心衰（诊断编码：舒张性心衰）",
+     ["HFpEF", "heart failure with preserved ejection fraction", "diastolic heart failure", "射血分数保留型心衰", "射血分数保留型心力衰竭", "射血分数保留的心力衰竭", "舒张性心力衰竭", "舒张性心衰"],
+     ["428.3"], ["I50.3"], "Coded diastolic heart failure, the coded counterpart of HFpEF; the ejection fraction itself is not recorded in MIMIC-IV, and combined systolic and diastolic failure (428.4x, I50.4x) and heart failure of unstated type are not counted."),
+    ("heart_failure_reduced_ef", "Heart failure with reduced ejection fraction (coded systolic heart failure)", "射血分数降低型心衰（诊断编码：收缩性心衰）",
+     ["HFrEF", "heart failure with reduced ejection fraction", "systolic heart failure", "射血分数降低型心衰", "射血分数降低型心力衰竭", "射血分数降低的心力衰竭", "收缩性心力衰竭", "收缩性心衰"],
+     ["428.2"], ["I50.2"], "Coded systolic heart failure, the coded counterpart of HFrEF; the ejection fraction itself is not recorded in MIMIC-IV, and combined systolic and diastolic failure (428.4x, I50.4x) and heart failure of unstated type are not counted."),
+    ("heart_disease", "Heart disease (any)", "心脏疾病（任一）", ["heart disease", "heart diseases", "cardiac disease", "cardiac diseases", "diseases of the heart", "心脏疾病", "心脏病", "心脏疾患"],
+     ["393-398", "402", "404", "410-414", "416", "420-429"], ["I05-I09", "I11", "I13", "I20-I25", "I27", "I30-I52"],
+     "Diseases of the heart: chronic rheumatic heart disease, hypertensive heart disease, ischemic heart disease, chronic pulmonary heart disease, and other heart disease (pericardial, endocardial and myocardial disease, conduction disorders, arrhythmias, heart failure). Hypertension without heart involvement, acute rheumatic fever and pulmonary embolism are not counted."),
+    ("hyperkalemia", "Hyperkalemia (coded)", "高钾血症（诊断编码）", ["hyperkalemia", "hyperkalaemia", "high potassium", "高钾血症", "高血钾"], ["276.7"], ["E87.5"],
+     "Coded hyperkalemia. Codes are under-recorded; a laboratory potassium above a cut-off is the measured alternative."),
+    ("hypokalemia", "Hypokalemia (coded)", "低钾血症（诊断编码）", ["hypokalemia", "hypokalaemia", "low potassium", "低钾血症", "低血钾"], ["276.8"], ["E87.6"],
+     "Coded hypokalemia. Codes are under-recorded; a laboratory potassium below a cut-off is the measured alternative."),
+    ("hyponatremia", "Hyponatremia (coded)", "低钠血症（诊断编码）", ["hyponatremia", "hyponatraemia", "low sodium", "低钠血症", "低血钠"], ["276.1"], ["E87.1"],
+     "Coded hyponatremia (hypo-osmolality and hyponatremia). Codes are under-recorded; a laboratory sodium below a cut-off is the measured alternative."),
+    ("hypernatremia", "Hypernatremia (coded)", "高钠血症（诊断编码）", ["hypernatremia", "hypernatraemia", "high sodium", "高钠血症", "高血钠"], ["276.0"], ["E87.0"],
+     "Coded hypernatremia (hyperosmolality and hypernatremia). Codes are under-recorded; a laboratory sodium above a cut-off is the measured alternative."),
+    ("hypoglycemia", "Hypoglycemia (coded)", "低血糖（诊断编码）", ["hypoglycemia", "hypoglycaemia", "低血糖", "低血糖症"], ["251.0", "251.1", "251.2"], ["E16.0", "E16.1", "E16.2", "E11.649", "E11.641", "E10.649", "E10.641", "E13.649", "E13.641"],
+     "Coded hypoglycemia, including diabetes with hypoglycemia (ICD-10 E1x.64x; ICD-9 has no code for it, so diabetic hypoglycemia before October 2015 is counted only when 251.x was coded). Codes are under-recorded."),
+    ("anemia", "Anemia (coded)", "贫血（诊断编码）", ["anemia", "anaemia", "贫血"], ["280-285"], ["D50-D53", "D55-D64"],
+     "Coded anemia of any type (nutritional, hemolytic, aplastic, acute posthemorrhagic and other). Codes are under-recorded; a laboratory hemoglobin below a cut-off is the measured alternative."),
+    ("obesity", "Obesity (coded, including BMI 30 or more)", "肥胖（诊断编码，含 BMI≥30 编码）", ["obese", "obesity", "BMI > 30", "BMI>30", "BMI ≥ 30", "BMI≥30", "BMI > 30 kg/m2", "BMI>30kg/m2", "BMI＞30kg/m2", "肥胖", "肥胖症", "肥胖人群", "肥胖患者"],
+     ["278.00", "278.01", "278.03", "V85.3", "V85.4"], ["E66.0", "E66.1", "E66.2", "E66.8", "E66.9", "Z68.3", "Z68.4"],
+     "Coded obesity, morbid obesity and obesity hypoventilation, or a coded adult BMI of 30 or more (V85.3x-V85.4x, Z68.3x-Z68.4x); overweight is not counted. Codes are under-recorded, so a patient without one is not confirmed non-obese."),
     ("acute_kidney_injury", "Acute kidney injury (diagnosis code)", "急性肾损伤（诊断编码）", ["AKI diagnosis code", "coded acute kidney injury", "急性肾损伤诊断编码"], ["584"], ["N17"], "Coded acute kidney injury (not KDIGO staging). It carries no date; the dated KDIGO definition is acute_kidney_injury_kdigo."),
     ("chronic_kidney_disease", "Chronic kidney disease", "慢性肾病", ["CKD", "chronic renal failure", "慢性肾脏病", "慢性肾衰竭"], ["585", "403", "404"], ["N18", "I12", "I13"], "Coded chronic kidney disease, any stage, including hypertensive chronic kidney disease."),
     ("end_stage_kidney_disease", "End-stage kidney disease", "终末期肾病", ["ESRD", "ESKD", "end stage renal disease", "uremia", "尿毒症", "终末期肾病", "尿毒症期"], ["585.6"], ["N18.6"], "Coded end-stage kidney disease (chronic kidney disease stage 5 requiring dialysis). Dialysis during the admission is a procedure, not this diagnosis."),
     ("copd", "Chronic obstructive pulmonary disease", "慢性阻塞性肺疾病", ["COPD", "慢阻肺", "emphysema", "chronic bronchitis"], ["491", "492", "496", "493.2"], ["J41", "J42", "J43", "J44"], "COPD, emphysema, chronic bronchitis and chronic obstructive asthma."),
-    ("pneumonia", "Pneumonia", "肺炎", ["community-acquired pneumonia", "hospital-acquired pneumonia", "社区获得性肺炎", "医院获得性肺炎"], ["480-486", "487.0", "488.01", "488.11", "488.81", "507.0", "997.31"], ["J12-J18", "J10.0", "J11.0", "J69.0", "J95.851"], "Pneumonia of any organism, including influenza with pneumonia, aspiration pneumonia and ventilator-associated pneumonia."),
+    ("pneumonia", "Pneumonia", "肺炎", ["community-acquired pneumonia", "hospital-acquired pneumonia", "社区获得性肺炎", "医院获得性肺炎"], ["480-486", "487.0", "488.01", "488.11", "488.81", "507.0", "997.31"], ["J12-J18", "J10.0", "J11.0", "J69.0", "J95.851"], "Pneumonia of any organism, including influenza with pneumonia, aspiration pneumonia and ventilator-associated pneumonia. ICD codes do not record where pneumonia was acquired, so community-acquired and hospital-acquired pneumonia are not told apart: both are counted."),
     ("ards", "Acute respiratory distress syndrome", "急性呼吸窘迫综合征", ["ARDS"], ["518.52", "518.82"], ["J80"], "Coded ARDS (ICD-9 518.52, ARDS after trauma or surgery, and 518.82, other pulmonary insufficiency, which names adult respiratory distress syndrome; other 518.5x are respiratory failure, not ARDS)."),
     ("acute_pancreatitis", "Acute pancreatitis", "急性胰腺炎", ["pancreatitis", "胰腺炎"], ["577.0"], ["K85"], "Acute pancreatitis."),
     ("lung_cancer", "Lung cancer", "肺癌", ["lung carcinoma", "bronchogenic carcinoma", "非小细胞肺癌", "小细胞肺癌"], ["162"], ["C34"], "Malignant neoplasm of bronchus and lung."),
@@ -109,13 +134,13 @@ MEASUREMENTS = [
      {50905: "Cholesterol, LDL, Calculated", 50906: "Cholesterol, LDL, Measured"}, "valuenum", "first", (0, 600), "mg/dL (calculated and measured LDL)"),
     ("hdl_cholesterol", "HDL cholesterol", "高密度脂蛋白胆固醇", ["HDL", "HDL-C", "high-density lipoprotein cholesterol", "高密度脂蛋白", "好胆固醇"], "laboratory", "labevents", {50904: "Cholesterol, HDL"}, "valuenum", "first", (0, 300), "mg/dL"),
     ("urine_output", "Urine output", "尿量", ["urine volume", "urinary output", "diuresis", "24-hour urine output", "每日尿量", "尿液量"], "vital_sign", "outputevents",
-     {226559: "Foley", 226560: "Void", 226561: "Condom Cath", 226563: "Suprapubic", 226567: "Straight Cath"}, "value", "sum", (0, 10000),
+     {226559: "Foley", 226560: "Void", 226561: "Condom Cath", 226563: "Suprapubic", 226567: "Straight Cath"}, "value", "sum", (-1, 10000),
      "mL summed over the window from urinary catheter, voided, condom catheter, suprapubic and straight-catheter records; nephrostomy, stent and irrigant outputs are excluded; ICU stays only"),
     ("urine_albumin_creatinine_ratio", "Urine albumin/creatinine ratio", "尿白蛋白/肌酐比", ["UACR", "ACR", "albumin creatinine ratio", "尿白蛋白肌酐比", "尿微量白蛋白"], "laboratory", "labevents", {51070: "Albumin/Creatinine, Urine"}, "valuenum", "first", (0, 100000), "mg/g"),
 ]
 
 # IV opioid amounts converted to IV morphine equivalents (mg): 10 mg IV morphine = 1.5 mg IV hydromorphone = 100 mcg IV fentanyl
-# (widely used equianalgesic table; approximate, pending clinical review). The unit is read per row because it is charted per row
+# (widely used equianalgesic table; approximate). The unit is read per row because it is charted per row
 # (fentanyl is mostly mcg but sometimes mg). Oral, transdermal and other opioids (methadone, meperidine, remifentanil) are not counted.
 IV_OPIOID_ITEMS = {225154: "Morphine Sulfate", 221833: "Hydromorphone (Dilaudid)", 221744: "Fentanyl", 225942: "Fentanyl (Concentrate)", 225972: "Fentanyl (Push)"}
 IV_OPIOID_CONVERSIONS = [
@@ -180,10 +205,10 @@ def check_items(labels, items, table):
             sys.exit(f"item {item_id} is not '{expected}' in the {table} dictionary (found {row and row['label']})")
 
 
-DERIVED_SOURCE = {"kind": "dictionary_item", "schema": "mimiciv_derived", "table": "derived_events", "columns": ["subject_id", "hadm_id", "stay_id", "itemid", "charttime", "valuenum"], "dictionary_table": "derived_items"}
+DERIVED_SOURCE = {"kind": "dictionary_item", "schema": "mimiciv_derived", "table": "derived_events", "columns": ["subject_id", "hadm_id", "stay_id", "itemid", "charttime", "valuenum", "dischtime"], "dictionary_table": "derived_items"}
 DERIVED_BASE = 9_000_000
 HORIZONS = (30, 90, 365)
-DERIVED_NOTE = " Derived layer: computed once from the raw archive by scripts/derived (definition in derived_items.csv); pending clinical review."
+DERIVED_NOTE = " Derived layer: computed once from the raw archive by scripts/derived (definition in derived_items.csv)."
 
 
 def derived_source(item_ids):
@@ -200,8 +225,16 @@ def derived_entries(entries):
                      "A rise of at least 0.3 mg/dL within 48 hours or at least 1.5 times the lowest creatinine of the previous 7 days of the admission (stage 1); 2.0 times (stage 2); 3.0 times or 4.0 mg/dL or more with a rise (stage 3). Urine output is not used.",
                      "No qualifying creatinine means no AKI was detected; a patient with one creatinine, or a raised first creatinine, cannot be detected.",
                      derived_source({DERIVED_BASE + 1})))
+    # The stage of the same events (their value): a grouping or severity variable, never an outcome by itself.
+    out.append(entry("aki_kdigo_stage", "Acute kidney injury stage (KDIGO)", "急性肾损伤分期（KDIGO）",
+                     ["KDIGO stage", "AKI stage", "KDIGO AKI stage", "stage of acute kidney injury", "急性肾损伤分期", "KDIGO分期", "AKI分期", "急性肾损伤分级"], "score", "continuous",
+                     "The highest KDIGO creatinine stage (1 to 3) of acute kidney injury in the study window." + DERIVED_NOTE,
+                     "Every creatinine meeting a stage within the study window relative to time zero.",
+                     "Stage 1, 2 or 3 by the KDIGO creatinine criteria (urine output not used); the highest stage reached.",
+                     "No qualifying creatinine means no stage (no AKI detected).",
+                     derived_source({DERIVED_BASE + 1}), "maximum", (0, 4)))
     out.append(entry("egfr", "Estimated glomerular filtration rate (CKD-EPI 2021)", "估算肾小球滤过率（eGFR，CKD-EPI 2021）",
-                     ["eGFR", "estimated GFR", "glomerular filtration rate", "GFR", "肾小球滤过率", "估算肾小球滤过率", "肾功能"], "laboratory", "continuous",
+                     ["eGFR", "estimated GFR", "glomerular filtration rate", "GFR", "肾小球滤过率", "估算肾小球滤过率", "肾功能", "renal function", "kidney function", "肾脏功能"], "laboratory", "continuous",
                      "eGFR from creatinine, age and sex by the race-free CKD-EPI 2021 equation (mL/min/1.73 m2)." + DERIVED_NOTE,
                      "Computed at every creatinine measurement in the study window relative to time zero.",
                      "142 x min(Scr/k, 1)^a x max(Scr/k, 1)^-1.200 x 0.9938^age (x 1.012 if female); k 0.7 or 0.9, a -0.241 or -0.302.",
@@ -212,7 +245,7 @@ def derived_entries(entries):
                      "Patients without a charted temperature in the window have no measurement; they are not assumed normal.", derived_source({DERIVED_BASE + 50}), "maximum", (10, 50)))
     out.append(entry("discharged_alive", "Discharged alive", "存活出院", ["alive at discharge", "survived to discharge", "survived the admission", "survivors", "hospital survivors", "survivors to discharge", "discharge survivors", "出院存活者"], "encounter", "binary",
                      "The admission did not end in death." + DERIVED_NOTE, "At the discharge of the admission.", "Admission with hospital_expire_flag 0.", "No record means the patient died in hospital.", derived_source({DERIVED_BASE + 10})))
-    out.append(entry("hospital_length_of_stay", "Hospital length of stay", "住院时间", ["hospital length of stay", "hospital stay length", "hospital LOS", "total length of stay", "prolonged hospital stay", "prolonged length of stay", "总住院时间", "住院总天数", "住院总时长"], "outcome", "continuous",
+    out.append(entry("hospital_length_of_stay", "Hospital length of stay", "住院时间", ["hospital length of stay", "hospital stay length", "hospital LOS", "total length of stay", "prolonged hospital stay", "prolonged length of stay", "length of stay", "length of hospital stay", "LOS", "总住院时间", "住院总天数", "住院总时长", "住院时长", "住院天数", "住院日"], "outcome", "continuous",
                      "Days from admission to discharge." + DERIVED_NOTE, "At the discharge of the admission.", "Discharge time minus admission time, in days.", "Always present for a discharged admission.",
                      derived_source({DERIVED_BASE + 11}), "last", (0, 1000)))
     sofa_note = " First-day scores summarise the 24 hours after ICU admission and are timed at ICU admission."
@@ -236,7 +269,7 @@ def derived_entries(entries):
         out.append(entry(f"sofa_{key}", f"SOFA {en} component (first 24 hours)", f"SOFA{zh}评分", [f"SOFA {en}", f"SOFA {en} score", f"SOFA{zh}", f"SOFA{zh}分数"], "score", "continuous",
                          f"The {en} component of the first-day SOFA ({words[0]}), 0 to 4." + DERIVED_NOTE + sofa_note, "Timed at ICU admission.", f"{words[0]} on the worst value of the first 24 hours.", "No ICU stay means no score.", derived_source({DERIVED_BASE + 20 + number}), "first", (-1, 5)))
     for key, item, en, zh, synonyms, unit in (
-        ("invasive_ventilation_hours", 30, "Invasive ventilation duration", "有创机械通气时长", ["ventilator hours", "duration of invasive ventilation", "ventilation duration", "机械通气时间", "呼吸机使用时间", "有创通气时间"], "hours"),
+        ("invasive_ventilation_hours", 30, "Invasive ventilation duration", "有创机械通气时长", ["ventilator hours", "duration of invasive ventilation", "ventilation duration", "mechanical ventilation duration", "duration of mechanical ventilation", "机械通气时间", "机械通气时长", "通气时长", "有创通气时长", "呼吸机使用时间", "有创通气时间"], "hours"),
         ("vasopressor_hours", 31, "Vasopressor duration", "血管活性药使用时长", ["duration of vasopressors", "vasopressor hours", "血管活性药物使用时间", "升压药使用时间"], "hours"),
         ("kidney_replacement_hours", 32, "Kidney replacement therapy duration", "肾脏替代治疗时长", ["duration of renal replacement therapy", "dialysis duration", "CRRT duration", "肾脏替代治疗时间", "透析时间"], "hours")):
         out.append(entry(key, en, zh, synonyms, "intervention", "continuous", f"Length of each episode in hours, timed at the start of the episode." + DERIVED_NOTE, "Episodes starting in the study window relative to time zero.", "Episode end minus episode start, in hours.", "No episode means the support was not given.", derived_source({DERIVED_BASE + item}), "sum", (0, 8760)))
@@ -279,8 +312,19 @@ def derived_entries(entries):
     return out
 
 
-def entry(concept_id, en, zh, synonyms, category, value_type, summary, temporal, value_rule, missing, source, aggregation=None, valid_range=None, category_values=None):
+def unit_of(note):
+    """The unit at the start of a unit note ("mg/dL (calculated and measured LDL)" -> "mg/dL"); None for a note that names no unit."""
+    match = re.match(r"^([A-Za-z%\u00b5]+(?:/[A-Za-z0-9.]+)*)(?=\s|$)", note)
+    unit = match.group(1) if match else None
+    # A plain word ("rate as charted") is not a unit: a unit has a slash or percent sign or is a known short unit.
+    return unit if unit and ("/" in unit or unit == "%" or unit in {"bpm", "mmHg", "mL", "mg", "g", "kg"}) else None
+
+
+def entry(concept_id, en, zh, synonyms, category, value_type, summary, temporal, value_rule, missing, source, aggregation=None, valid_range=None, category_values=None, unit=None):
     definition = {"summary": summary, "temporal_rule": temporal, "value_rule": value_rule, "missingness_rule": missing}
+    if unit:
+        # The unit the values are recorded in: a cut-off written in it can be applied without scanning the table for its units.
+        definition["unit"] = unit
     if aggregation:
         definition["aggregation"] = aggregation
     if valid_range:
@@ -313,7 +357,7 @@ def build(directory):
         entries.append(entry(concept_id, en, zh, synonyms, category, "continuous", f"{en} ({unit})", "Values recorded in the study window relative to time zero.",
                              f"{column} of items {', '.join(map(str, items))}; values outside ({valid_range[0]}, {valid_range[1]}) ignored as artifacts.", "No value in the window means not measured.",
                              {"kind": "dictionary_item", "schema": "mimiciv_icu" if icu else "mimiciv_hosp", "table": table, "columns": [*ids_column, "itemid", time_column, column],
-                              "dictionary_table": "d_items" if icu else "d_labitems", "item_ids": sorted(items)}, aggregation, valid_range))
+                              "dictionary_table": "d_items" if icu else "d_labitems", "item_ids": sorted(items)}, aggregation, valid_range, unit=unit_of(unit)))
     for concept_id, en, zh, synonyms, table, item_ids, valid_range, unit in VARIABILITY:
         dictionary = icu_items if table != "labevents" else lab_items
         items = {item_id: dictionary[str(item_id)]["label"] for item_id in item_ids}
@@ -321,7 +365,7 @@ def build(directory):
                              f"{en}: the standard deviation of every recorded value in the study window ({unit}). A patient with a single value has none.", "Values recorded in the study window relative to time zero.",
                              f"Sample standard deviation of valuenum of items {', '.join(map(str, item_ids))}; values outside ({valid_range[0]}, {valid_range[1]}) ignored as artifacts.", "Fewer than two values in the window means no variability.",
                              {"kind": "dictionary_item", "schema": "mimiciv_icu" if table != "labevents" else "mimiciv_hosp", "table": table, "columns": ["subject_id", "hadm_id", "stay_id", "itemid", "charttime", "valuenum"] if table != "labevents" else ["subject_id", "hadm_id", "itemid", "charttime", "valuenum"],
-                              "dictionary_table": "d_items" if table != "labevents" else "d_labitems", "item_ids": sorted(items)}, "standard_deviation", valid_range))
+                              "dictionary_table": "d_items" if table != "labevents" else "d_labitems", "item_ids": sorted(items)}, "standard_deviation", valid_range, unit=unit_of(unit)))
     for concept_id, en, zh, synonyms, category, table, items, note in EVENTS:
         check_items(icu_items, items, "d_items")
         entries.append(entry(concept_id, en, zh, synonyms, category, "binary", note, "Any recorded event in the study window relative to time zero.",

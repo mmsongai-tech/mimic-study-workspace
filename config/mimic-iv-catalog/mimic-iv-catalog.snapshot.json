@@ -1966,6 +1966,11 @@
             "name": "valuenum",
             "data_type": "double precision",
             "nullable": true
+          },
+          {
+            "name": "dischtime",
+            "data_type": "timestamp without time zone",
+            "nullable": true
           }
         ]
       },
@@ -2003,8 +2008,8 @@
       }
     ],
     "relation_count": 33,
-    "column_count": 353,
+    "column_count": 354,
     "inspected_at": "2026-09-02T08:55:39.700Z"
   },
-  "integrity_id": "sha256:0da9dddc307986c9dfc67cfdacb497eb60c9fef9395424874341aa8ef0b8cd9f"
+  "integrity_id": "sha256:aba01fc21a0a19e3896b0c1355afca18ec1c9897d2aab94a1cb4f1a133f61836"
 }

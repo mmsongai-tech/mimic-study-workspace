@@ -2,12 +2,16 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { spawn, spawnSync } from "node:child_process";
 import { chmod, copyFile, mkdir, mkdtemp, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createServer, type AddressInfo } from "node:net";
-import { archiveProblem, createQuestionWorkspaceServer, GUIDE_STEPS, portInUseProblem, QuestionRunJobService, workspaceStartedMessage } from "../index.js";
+import { archiveDataCheck, archiveProblem, createQuestionWorkspaceServer, dataCheckText, GUIDE_STEPS, portInUseProblem, QuestionRunJobService, workspaceStartedMessage } from "../index.js";
+// The synthetic MIMIC-IV zips of the data-check tests (schema names, header lines only, no data).
+import { buildZip, syntheticMimicZip } from "../../clinical-data/tests/synthetic-mimic-archive.js";
+import { DERIVED_LAYER_FORMAT } from "../../clinical-data/index.js";
+import { currentLayer } from "../../entrypoints/derived-layer-expected.js";
 
 const repositoryRoot = fileURLToPath(new URL("../../../../", import.meta.url));
 const startScript = fileURLToPath(new URL("../../../../scripts/start-workspace.sh", import.meta.url));
@@ -46,19 +50,20 @@ const storedZip = (names: string[]): Buffer => {
 };
 
 /**
- * Runs scripts/setup-new-machine.sh with a PATH that holds only bash, the commands the archive check uses and a fake python3 that
- * reports 3.9: node, npm, R and Ollama are absent and the Python is too old, so it installs nothing, builds nothing and never
- * creates .venv. Returns what it printed.
+ * Runs scripts/setup-new-machine.sh with a PATH that holds only bash, the commands the archive and data checks use (node runs the
+ * data check) and a fake python3 that reports 3.9: npm, R and Ollama are absent and the Python is too old, so it installs nothing,
+ * builds nothing and never creates .venv. Returns what it printed.
  */
 const runSetupScript = async (root: string, archive: string | undefined, extra: NodeJS.ProcessEnv = {}): Promise<{ status: number | null; stdout: string }> => {
   const bin = join(root, "bin");
   await mkdir(bin, { recursive: true });
-  for (const tool of ["bash", "dirname", "grep", "unzip"]) {
+  for (const tool of ["bash", "dirname", "grep", "unzip", "tail"]) {
     const found = spawnSync("/bin/sh", ["-c", `command -v ${tool}`], { encoding: "utf8" }).stdout.trim();
     if (found) await symlink(found, join(bin, tool)).catch(() => undefined);
   }
+  await symlink(process.execPath, join(bin, "node")).catch(() => undefined);
   await writeFile(join(bin, "python3"), '#!/bin/sh\ncase "$1" in --version) echo "Python 3.9.6" ;; *) exit 1 ;; esac\n'); await chmod(join(bin, "python3"), 0o755);
-  const env: NodeJS.ProcessEnv = { HOME: root, PATH: bin, PWD: root, ...extra };
+  const env: NodeJS.ProcessEnv = { HOME: root, PATH: bin, PWD: root, ...(process.env.TMPDIR ? { TMPDIR: process.env.TMPDIR } : {}), ...extra };
   if (archive !== undefined) env.MIMIC_LOCAL_ARCHIVE = archive;
   const result = spawnSync(join(bin, "bash"), [setupScript], { cwd: root, env, encoding: "utf8", timeout: 30_000 });
   return { status: result.status, stdout: result.stdout };
@@ -150,7 +155,7 @@ test("scripts/setup-new-machine.sh names every archive problem with the shared w
   try {
     const notZip = join(root, "broken.zip"); await writeFile(notZip, "not a zip");
     const otherZip = join(root, "other.zip"); await writeFile(otherZip, storedZip(["data/a.csv"]));
-    await writeFile(zip, storedZip(["mimic-iv-3.1/hosp/admissions.csv.gz", "mimic-iv-3.1/icu/icustays.csv.gz"]));
+    await writeFile(zip, syntheticMimicZip());
     const hasUnzip = spawnSync("/bin/sh", ["-c", "command -v unzip"]).status === 0;
     const outputs: string[] = [];
     // The messages archiveProblem also gives: compared word for word.
@@ -171,8 +176,8 @@ test("scripts/setup-new-machine.sh names every archive problem with the shared w
       assert.doesNotMatch(stdout, /字典索引还没有建立（约 10 分钟|Build the dictionary index once/u);
     }
     if (hasUnzip) {
-      // The zip checks exist only in scripts/archive-check.sh: setup and start print the same text.
-      for (const [archive, zh, en] of [[notZip, "不是可读取的 zip 文件", "is not a readable zip file"], [otherZip, "里没有 hosp/ 和 icu/ 文件夹", "has no hosp/ and icu/ folders"]] as Array<[string, string, string]>) {
+      // The zip checks are the data check's (backend/src/clinical-data/data-check.ts): setup and start print the same text.
+      for (const [archive, zh, en] of [[notZip, "不是可读取的 zip 文件", "is not a readable zip file"], [otherZip, "里找不到 MIMIC-IV 的表", "holds none of the MIMIC-IV tables"]] as Array<[string, string, string]>) {
         const { stdout } = await runSetupScript(root, archive); outputs.push(stdout);
         const line = stdout.split("\n").find((text) => text.startsWith(`  [todo] ${archive} `));
         assert.ok(line?.includes(zh), `${archive}: ${stdout}`); assert.ok(stdout.includes(`         ${archive} ${en}`), `${archive}: ${stdout}`);
@@ -180,8 +185,8 @@ test("scripts/setup-new-machine.sh names every archive problem with the shared w
         assert.ok(start.stderr.includes(`[停止] ${line!.slice("  [todo] ".length)}\n`), `${archive}: start-workspace.sh printed\n${start.stderr}`);
       }
       const { stdout } = await runSetupScript(root, zip); outputs.push(stdout);
-      assert.ok(stdout.includes(`  [ok]   MIMIC-IV 数据包 / archive ${zip}\n`), stdout);
-      assert.doesNotMatch(stdout, /没有告诉平台|找不到文件|不是 zip 文件|不是可读取的 zip|hosp\/ 和 icu\//u);
+      assert.ok(stdout.includes(`  [ok]   MIMIC-IV 数据包 / archive ${zip}（表和列已核对 / tables and columns checked）\n`), stdout);
+      assert.doesNotMatch(stdout, /没有告诉平台|找不到文件|不是 zip 文件|不是可读取的 zip|找不到 MIMIC-IV 的表|\[warn\]/u);
       // Without BUILD_DERIVED and BUILD_INDEX both layers say to copy the whole install command, with the pinned times, and never
       // to copy the dictionary index from someone else (it is derived from MIMIC and not in the package).
       assert.ok(stdout.includes("  [todo] 衍生变量层还没有建立（约 10–30 分钟，只需一次）。请复制安装指南里“一条命令完成安装”那一步的整条命令（含 BUILD_DERIVED=1）再运行；"), stdout);
@@ -215,8 +220,9 @@ test("the workspace server says in both languages that its port is taken, instea
   const port = (blocker.address() as AddressInfo).port;
   try {
     const archive = join(root, "mimic-iv-3.1.zip"); await writeFile(archive, "");
+    // As started by scripts/start-workspace.sh, which has checked the data already.
     const env: NodeJS.ProcessEnv = {
-      ...process.env, MIMIC_LOCAL_ARCHIVE: archive, QUESTION_WORKSPACE_PORT: String(port), QUESTION_WORKSPACE_HOST: "127.0.0.1",
+      ...process.env, MIMIC_LOCAL_ARCHIVE: archive, QUESTION_WORKSPACE_DATA_CHECKED: archive, QUESTION_WORKSPACE_PORT: String(port), QUESTION_WORKSPACE_HOST: "127.0.0.1",
       QUESTION_WORKSPACE_RUNS_DIR: join(root, "runs"), QUESTION_WORKSPACE_STATIC_ROOT: join(root, "dist"),
     };
     delete env.NODE_TEST_CONTEXT; delete env.QUESTION_WORKSPACE_INVITE_CODE;
@@ -281,12 +287,13 @@ test("the started line and the port message use the pinned wording, Chinese firs
 
 test("once it listens, the workspace server prints its address, then the started line in Chinese and in English, with the real port", async () => {
   const root = await realpath(await mkdtemp(join(tmpdir(), "startup-started-")));
-  const archive = join(root, "mimic-iv-3.1.zip"); await writeFile(archive, "");
+  // A complete synthetic zip: the server runs its own data check (started directly), which only notes the missing derived layer.
+  const archive = join(root, "mimic-iv-3.1.zip"); await writeFile(archive, syntheticMimicZip());
   const env: NodeJS.ProcessEnv = {
     ...process.env, MIMIC_LOCAL_ARCHIVE: archive, QUESTION_WORKSPACE_PORT: "0", QUESTION_WORKSPACE_HOST: "127.0.0.1",
     QUESTION_WORKSPACE_RUNS_DIR: join(root, "runs"), QUESTION_WORKSPACE_STATIC_ROOT: join(root, "dist"),
   };
-  delete env.NODE_TEST_CONTEXT; delete env.QUESTION_WORKSPACE_INVITE_CODE;
+  delete env.NODE_TEST_CONTEXT; delete env.QUESTION_WORKSPACE_INVITE_CODE; delete env.QUESTION_WORKSPACE_DATA_CHECKED;
   // Started from the temporary folder, so no dictionary index of the repository is loaded. Port 0: the system picks a free one.
   const child = spawn(process.execPath, ["--import", import.meta.resolve("tsx"), serverEntrypoint], { cwd: root, env, stdio: ["ignore", "pipe", "pipe"] });
   const exited = new Promise<void>((resolve) => child.on("exit", () => resolve()));
@@ -302,6 +309,8 @@ test("once it listens, the workspace server prints its address, then the started
     assert.ok(port > 0, `${stdout}\n${stderr}`);
     const started = workspaceStartedMessage(port);
     assert.equal(stdout, `MIMIC 研究工作台 / MIMIC Study Workspace: http://127.0.0.1:${port}\n${started.zh}\n${started.en}\n`);
+    assert.equal(stderr, dataCheckText(await archiveDataCheck(archive)));
+    assert.match(stderr, /^\n\[注意\] 没有找到衍生变量层 /u);
   } finally {
     child.kill(); await exited;
     await rm(root, { recursive: true, force: true });
@@ -331,9 +340,10 @@ test("scripts/start-workspace.sh sends people to the install step by name when N
  * A fake Python for the setup script. `--version` reports VERSION; `-m venv … DIR` makes DIR/bin/python3 a copy of this fake (so the
  * new .venv reports the same version and has pip or not like it); `-m pip` and `-c` succeed; running a script fails with a Python
  * error on stderr. `pip: false` makes `-m pip` fail; `ensurepip: false` makes `-m venv` fail after creating DIR/bin/python3, as
- * Ubuntu's python3 does without python3-venv.
+ * Ubuntu's python3 does without python3-venv. `derived: true` makes the derived-layer build succeed: it writes a stand-in
+ * `<archive name>-derived.zip` into its --out folder, as scripts/derived/build_derived.py does.
  */
-const fakePython = (version: string, { pip = true, ensurepip = true }: { pip?: boolean; ensurepip?: boolean } = {}): string => [
+const fakePython = (version: string, { pip = true, ensurepip = true, derived = false }: { pip?: boolean; ensurepip?: boolean; derived?: boolean } = {}): string => [
   "#!/bin/sh",
   "case \"$1\" in",
   `  --version) echo "Python ${version}" ;;`,
@@ -342,6 +352,7 @@ const fakePython = (version: string, { pip = true, ensurepip = true }: { pip?: b
   ...(pip ? [] : ["    pip) echo \"$0: No module named pip\" >&2; exit 1 ;;"]),
   "  esac ;;",
   "  -c) ;;",
+  ...(derived ? ["  scripts/derived/build_derived.py) name=\"${3##*/}\"; /bin/mkdir -p \"$5\"; printf 'derived layer stand-in' > \"$5/${name%.zip}-derived.zip\" ;;"] : []),
   "  *) echo 'Traceback (most recent call last):' >&2; echo \"ValueError: fake failure in $1\" >&2; exit 1 ;;",
   "esac",
   "",
@@ -359,7 +370,7 @@ const setupSandbox = async (pythons: Record<string, string>, rscript?: string): 
   await mkdir(join(root, "scripts")); await mkdir(join(root, "bin"));
   for (const name of ["setup-new-machine.sh", "archive-check.sh", "python-check.sh"]) await copyFile(join(repositoryRoot, "scripts", name), join(root, "scripts", name));
   for (const name of ["requirements-report.txt", "requirements-derived.txt"]) await copyFile(join(repositoryRoot, name), join(root, name));
-  for (const tool of ["dirname", "grep", "unzip", "head", "tail", "mkdir", "cp", "basename"]) {
+  for (const tool of ["dirname", "grep", "unzip", "head", "tail", "mkdir", "cp", "mv", "rm", "basename"]) {
     const found = spawnSync("/bin/sh", ["-c", `command -v ${tool}`], { encoding: "utf8" }).stdout.trim();
     if (found) await symlink(found, join(root, "bin", tool));
   }
@@ -368,10 +379,19 @@ const setupSandbox = async (pythons: Record<string, string>, rscript?: string): 
   return root;
 };
 
+/**
+ * Gives a sandbox a node that reports `version` to `node -v` and is the real node otherwise, and the repository's packages, backend and
+ * config, so setup's data check runs there as in the repository.
+ */
+const sandboxNode = async (root: string, version = "v22.13.0"): Promise<void> => {
+  await writeExecutable(join(root, "bin", "node"), `#!/bin/sh\ncase "$1" in -v) echo ${version} ;; *) exec '${process.execPath}' "$@" ;; esac\n`);
+  for (const name of ["node_modules", "backend", "config", "package.json"]) await symlink(join(repositoryRoot, name), join(root, name));
+};
+
 const runSandbox = (root: string, extra: NodeJS.ProcessEnv = {}): { status: number | null; stdout: string; stderr: string } => {
   // /bin/bash where it exists: on macOS that is bash 3.2, the bash testers run the script with.
   const bash = existsSync("/bin/bash") ? "/bin/bash" : spawnSync("/bin/sh", ["-c", "command -v bash"], { encoding: "utf8" }).stdout.trim();
-  const result = spawnSync(bash, [join(root, "scripts", "setup-new-machine.sh")], { cwd: root, env: { HOME: root, PATH: join(root, "bin"), PWD: root, ...extra }, encoding: "utf8", timeout: 60_000 });
+  const result = spawnSync(bash, [join(root, "scripts", "setup-new-machine.sh")], { cwd: root, env: { HOME: root, PATH: join(root, "bin"), PWD: root, ...(process.env.TMPDIR ? { TMPDIR: process.env.TMPDIR } : {}), ...extra }, encoding: "utf8", timeout: 60_000 });
   return { status: result.status, stdout: result.stdout, stderr: result.stderr };
 };
 
@@ -462,14 +482,14 @@ test("setup names the install step when the model is missing, and once everythin
   try {
     // Every tool present and working: only the model and the closing lines are under test.
     const bin = join(root, "bin");
-    await writeExecutable(join(bin, "node"), shim("case \"$1\" in -v) echo v22.13.0 ;; esac"));
+    await sandboxNode(root);
     await writeExecutable(join(bin, "npm"), shim("exit 0")); await writeExecutable(join(bin, "curl"), shim("exit 0"));
     await symlink(spawnSync("/bin/sh", ["-c", "command -v awk"], { encoding: "utf8" }).stdout.trim(), join(bin, "awk"));
     const models = join(root, "models.txt"); await writeFile(models, "NAME ID SIZE MODIFIED\n");
     await writeExecutable(join(bin, "ollama"), shim(`case "$1" in --version) echo 'ollama version is 0.12.0' ;; list) /bin/cat '${models}' ;; *) exit 1 ;; esac`));
     await mkdir(join(root, "frontend", "question-workspace-app"), { recursive: true });
     const archive = join(root, "mimic-iv-3.1.zip");
-    await writeFile(archive, storedZip(["mimic-iv-3.1/hosp/admissions.csv.gz", "mimic-iv-3.1/icu/icustays.csv.gz"]));
+    await writeFile(archive, syntheticMimicZip());
     await writeFile(join(root, "mimic-iv-3.1-derived.zip"), "");
     await mkdir(join(root, ".local")); await writeFile(join(root, ".local", "dictionary-index.json"), "{}");
     // The model is missing and MODEL is not set: copy the install step's command (it has MODEL=…), or pull it.
@@ -493,8 +513,9 @@ test("setup announces the long silent steps with their times and, when one fails
   const rscript = ["#!/bin/sh", "case \"$1\" in --version) echo 'Rscript (R) version 4.4.1' ;; *) echo 'trying URL https://example.invalid/glmnet.tgz' ; echo 'Error: package glmnet could not be installed' >&2; exit 1 ;; esac", ""].join("\n");
   const root = await setupSandbox({ "python3.12": "3.12.10" }, rscript);
   try {
+    await sandboxNode(root);
     const archive = join(root, "mimic-iv-3.1.zip");
-    await writeFile(archive, storedZip(["mimic-iv-3.1/hosp/admissions.csv.gz", "mimic-iv-3.1/icu/icustays.csv.gz"]));
+    await writeFile(archive, syntheticMimicZip());
     const { stdout } = runSandbox(root, { MIMIC_LOCAL_ARCHIVE: archive, BUILD_DERIVED: "1", BUILD_INDEX: "1" });
     // One line before each long step, Chinese first, with the pinned time.
     assert.ok(stdout.includes("  正在安装 R 包（约 10–20 分钟，期间没有新文字，这是正常的，请不要关闭窗口）… / Installing R packages (about 10–20 minutes, with no new text meanwhile; this is normal, keep the window open)…\n"), stdout);
@@ -510,5 +531,105 @@ test("setup announces the long silent steps with their times and, when one fails
     assert.match(stdout, /ValueError: fake failure in scripts\/build-dictionary-index\.py\n  \[todo\] 字典索引没有建成/u);
     assert.ok(stdout.includes(`  [todo] 字典索引没有建成（错误信息见上方）。请重新运行同一条安装命令。如果再次失败：${feedback.zh}\n         The dictionary index did not build (see the error above). Run the same setup command again. If it fails again: ${feedback.en}\n`), stdout);
     assert.doesNotMatch(stdout, /请把这段输出发给我们|Send us this output|Rscript scripts\/|\.venv\/bin\/python3 scripts\/|从安装包复制/u);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test("setup, start-workspace.sh and the server print the data check in the same words: a problem stops them, a note does not", { skip: spawnSync("/bin/sh", ["-c", "command -v unzip"]).status !== 0 && "unzip is not installed" }, async () => {
+  const { root, staticRoot } = await archiveFixture();
+  try {
+    const blocked = join(root, "blocked.zip"); await writeFile(blocked, syntheticMimicZip({ omit: ["hosp/labevents"], columns: { "icu/icustays": ["subject_id", "hadm_id", "stay_id"] } }));
+    const noted = join(root, "noted.zip"); await writeFile(noted, syntheticMimicZip({ omit: ["hosp/omr"], prefix: "" }));
+    for (const [archive, verdict] of [[blocked, "block"], [noted, "warn"]] as const) {
+      const report = await archiveDataCheck(archive);
+      assert.equal(report.verdict, verdict);
+      // Start: the findings as the server prints them; a problem stops before the model check, a note goes on to it.
+      const start = runStartScript(root, staticRoot, archive);
+      assert.equal(start.status, 1, start.stderr);
+      assert.ok(start.stderr.includes(dataCheckText(report)), `${archive}: start-workspace.sh printed\n${start.stderr}`);
+      assert.equal(/Ollama 没有运行/u.test(start.stderr), verdict === "warn", start.stderr);
+      // The server started directly runs the same check; a problem stops it before it listens.
+      if (verdict === "block") {
+        const env: NodeJS.ProcessEnv = { ...process.env, MIMIC_LOCAL_ARCHIVE: archive, QUESTION_WORKSPACE_PORT: "0", QUESTION_WORKSPACE_HOST: "127.0.0.1", QUESTION_WORKSPACE_RUNS_DIR: join(root, "runs"), QUESTION_WORKSPACE_STATIC_ROOT: staticRoot };
+        delete env.NODE_TEST_CONTEXT; delete env.QUESTION_WORKSPACE_DATA_CHECKED;
+        const server = spawnSync(process.execPath, ["--import", import.meta.resolve("tsx"), serverEntrypoint], { cwd: root, env, encoding: "utf8", timeout: 30_000 });
+        assert.equal(server.status, 1, server.stderr); assert.equal(server.stderr, dataCheckText(report)); assert.equal(server.stdout, "");
+      }
+      // Setup: each problem is a [todo], each note a [warn], Chinese first and English under it; the [ok] line only when nothing blocks.
+      const install = await archiveDataCheck(archive, "install");
+      const { stdout } = await runSetupScript(root, archive);
+      for (const { level, zh, en } of install.findings) assert.ok(stdout.includes(`  [${level === "block" ? "todo" : "warn"}] ${zh}\n         ${en}\n`), `${zh}\n${stdout}`);
+      assert.equal(stdout.includes(`  [ok]   MIMIC-IV 数据包 / archive ${archive}（表和列已核对 / tables and columns checked）\n`), verdict === "warn", stdout);
+    }
+    // The blocked zip: a missing table and a missing column, each named.
+    const blockedReport = await archiveDataCheck(blocked);
+    assert.deepEqual(blockedReport.findings.map(({ code }) => code), ["tables_missing", "columns_missing"]);
+    assert.match(blockedReport.findings[1]!.zh, /^mimic-iv-3\.1\/icu\/icustays\.csv\.gz 缺少这些列：intime、outtime、los。/u);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test("setup notes a derived layer that may have been built from other data under the derived-layer item, as a warning that does not stop the install", { skip: spawnSync("/bin/sh", ["-c", "command -v unzip"]).status !== 0 && "unzip is not installed" }, async () => {
+  const { root } = await archiveFixture();
+  try {
+    const archive = join(root, "mimic-iv-3.1.zip"); await writeFile(archive, syntheticMimicZip());
+    await writeFile(join(root, "mimic-iv-3.1-derived.zip"), buildZip([{ name: "derived/layer.json", data: JSON.stringify({ format: DERIVED_LAYER_FORMAT, diagnosis_fingerprint: (await currentLayer()).fingerprint, items: [], archive_tables: ["hosp/admissions"], archive_fingerprint: "0000000000000000" }) }]));
+    const [stale] = (await archiveDataCheck(archive, "install")).findings;
+    assert.equal(stale?.code, "derived_layer_other_data");
+    const { stdout } = await runSetupScript(root, archive);
+    const derivedItem = stdout.slice(stdout.indexOf("5. 衍生变量层"));
+    // It may only have been unpacked or compressed again, so the note says so and the item is a [warn], not a [todo].
+    assert.ok(derivedItem.includes(`  [warn] ${stale.zh}\n         ${stale.en}\n`), stdout);
+    assert.match(stale.zh, /如果您只是把 \.csv\.gz 解压成 \.csv 或重新压缩过，数据没变，也会看到这条提醒/u);
+    assert.ok(stdout.includes(`  [ok]   MIMIC-IV 数据包 / archive ${archive}（表和列已核对 / tables and columns checked）\n`), stdout);
+    assert.doesNotMatch(derivedItem.slice(0, derivedItem.indexOf("6. ")), /\[ok\] {3}衍生变量层|\[todo\]/u);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test("setup needs a table only the derived layer reads when it is about to build the layer, and only notes it otherwise", { skip: spawnSync("/bin/sh", ["-c", "command -v unzip"]).status !== 0 && "unzip is not installed" }, async () => {
+  const { root } = await archiveFixture();
+  try {
+    const archive = join(root, "mimic-iv-3.1.zip"); await writeFile(archive, syntheticMimicZip({ omit: ["hosp/microbiologyevents"] }));
+    // BUILD_DERIVED with no layer yet: the build would read the table, so it is a [todo] and the build is not tried.
+    const [needed] = (await archiveDataCheck(archive, "install", ["derived_layer"])).findings;
+    assert.equal(needed?.code, "tables_missing");
+    const building = await runSetupScript(root, archive, { BUILD_DERIVED: "1" });
+    assert.ok(building.stdout.includes(`  [todo] ${needed.zh}\n         ${needed.en}\n`), building.stdout);
+    assert.doesNotMatch(building.stdout, /正在建立衍生变量层/u);
+    // Without BUILD_DERIVED, or with a layer already built, it is a [warn] and the data item passes.
+    const [noted] = (await archiveDataCheck(archive, "install")).findings;
+    assert.equal(noted?.code, "build_tables_missing");
+    await writeFile(join(root, "mimic-iv-3.1-derived.zip"), buildZip([{ name: "derived/layer.json", data: JSON.stringify({ format: DERIVED_LAYER_FORMAT, diagnosis_fingerprint: (await currentLayer()).fingerprint, items: [] }) }]));
+    for (const extra of [{}, { BUILD_DERIVED: "1" }]) {
+      const { stdout } = await runSetupScript(root, archive, extra);
+      assert.ok(stdout.includes(`  [warn] ${noted.zh}\n         ${noted.en}\n`), stdout);
+      assert.ok(stdout.includes(`  [ok]   MIMIC-IV 数据包 / archive ${archive}（表和列已核对 / tables and columns checked）\n`), stdout);
+    }
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test("a derived-layer copy that stops halfway is never taken as built: the next run builds it again", { skip: spawnSync("/bin/sh", ["-c", "command -v unzip"]).status !== 0 && "unzip is not installed" }, async () => {
+  // The install command can be stopped at any moment: a closed window, or an AI assistant's command time limit. A copy cut off while
+  // it wrote the derived file next to the archive used to leave a file that every later run reported as [ok].
+  const root = await setupSandbox({ "python3.12": "3.12.10" });
+  try {
+    const bin = join(root, "bin");
+    await writeExecutable(join(bin, "python3.12"), fakePython("3.12.10", { derived: true }));
+    await sandboxNode(root);
+    const archive = join(root, "mimic-iv-3.1.zip");
+    await writeFile(archive, syntheticMimicZip());
+    const derived = join(root, "mimic-iv-3.1-derived.zip");
+    const besideArchive = (): string[] => readdirSync(root).filter((name) => name.includes("-derived.zip")).sort();
+    // A cp that is cut off: it writes the start of its target, then stops with an error.
+    await rm(join(bin, "cp")); await writeExecutable(join(bin, "cp"), '#!/bin/sh\nfor target; do :; done\nprintf partial > "$target"\nexit 1\n');
+    const stopped = runSandbox(root, { MIMIC_LOCAL_ARCHIVE: archive, BUILD_DERIVED: "1" });
+    assert.equal(existsSync(derived), false, stopped.stdout);
+    assert.ok(stopped.stdout.includes("  [todo] 衍生变量层没有建成（错误信息见上方）。"), stopped.stdout);
+    // Nothing of the cut-off copy is left next to the archive, under any name.
+    assert.deepEqual(besideArchive(), [], stopped.stdout);
+    // The rerun builds it again and puts the whole file in place.
+    await rm(join(bin, "cp")); await symlink(spawnSync("/bin/sh", ["-c", "command -v cp"], { encoding: "utf8" }).stdout.trim(), join(bin, "cp"));
+    const rerun = runSandbox(root, { MIMIC_LOCAL_ARCHIVE: archive, BUILD_DERIVED: "1" });
+    assert.ok(rerun.stdout.includes(`  [ok]   已建立 / built ${derived}\n`), rerun.stdout);
+    assert.equal(readFileSync(derived, "utf8"), "derived layer stand-in");
+    assert.deepEqual(besideArchive(), ["mimic-iv-3.1-derived.zip"]);
   } finally { await rm(root, { recursive: true, force: true }); }
 });

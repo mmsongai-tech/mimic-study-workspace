@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0.0",
+  "version": "1.0.0",
+  "status": "team_reviewed",
+  "author": "platform-team",
+  "definition_id": "inr",
+  "kind": "lab_or_chart",
+  "labels": {
+    "en": "INR",
+    "zh": "国际标准化比值"
+  },
+  "synonyms": [
+    "INR",
+    "international normalized ratio",
+    "INR(PT)",
+    "PT-INR",
+    "凝血酶原时间国际标准化比值"
+  ],
+  "meaning": "International normalized ratio of the prothrombin time (ratio).",
+  "items": {
+    "table": "labevents",
+    "item_ids": [
+      51237
+    ],
+    "unit": "ratio",
+    "valid_range": {
+      "min": 0.5,
+      "max": 20
+    },
+    "aggregation": "first"
+  }
+}

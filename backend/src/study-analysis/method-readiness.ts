@@ -1,3 +1,4 @@
+import { formatCount } from "../small-counts/index.js";
 import type { AnalysisMethodOption } from "./method-registry.js";
 
 /** Aggregate facts about an analysis dataset; computed before any method runs, never patient-level. */
@@ -21,14 +22,14 @@ export interface MethodReadiness {
   reasons: Array<{ en: string; zh: string }>;
 }
 
-/** Checks one method's data requirements; unavailable options stay visible with their reasons. */
+/** Checks one method's data requirements; unavailable options stay visible with their reasons, any count in them under the small-count rule. */
 export const assessMethodReadiness = (method: AnalysisMethodOption, profile: AnalysisDatasetProfile): MethodReadiness => {
   const reasons: MethodReadiness["reasons"] = [];
   const need = method.requirements;
-  if (profile.rows < need.min_rows) reasons.push({ en: `Needs at least ${need.min_rows} complete rows; ${profile.rows} are available.`, zh: `至少需要 ${need.min_rows} 例完整数据，目前 ${profile.rows} 例。` });
+  if (profile.rows < need.min_rows) reasons.push({ en: `Needs at least ${need.min_rows} complete rows; ${formatCount(profile.rows)} are available.`, zh: `至少需要 ${need.min_rows} 例完整数据，目前 ${formatCount(profile.rows)} 例。` });
   // Event minimums only apply where events exist (binary and time-to-event outcomes).
   const eventOutcome = profile.outcome_type === "binary" || profile.outcome_type === "time_to_event";
-  if (need.min_events !== undefined && eventOutcome && (profile.events ?? 0) < need.min_events) reasons.push({ en: `Needs at least ${need.min_events} events; ${profile.events ?? 0} are available.`, zh: `至少需要 ${need.min_events} 个结局事件，目前 ${profile.events ?? 0} 个。` });
+  if (need.min_events !== undefined && eventOutcome && (profile.events ?? 0) < need.min_events) reasons.push({ en: `Needs at least ${need.min_events} events; ${formatCount(profile.events ?? 0)} are available.`, zh: `至少需要 ${need.min_events} 个结局事件，目前 ${formatCount(profile.events ?? 0)} 个。` });
   // A yes/no outcome that happens to nobody, or to everybody, has nothing to compare; every method would fail or print an empty test.
   if (profile.outcome_type === "binary" && profile.events !== undefined && profile.events === 0) reasons.push({ en: "The outcome does not vary: it happens to every patient or to none, so there is nothing to compare (check the outcome definition and window).", zh: "结局没有变化：所有患者都发生或都不发生，无从比较（请核对结局定义和时间窗）。" });
   if (need.needs_binary_exposure && profile.exposure_kind !== "binary") reasons.push({ en: "Needs a two-group (yes/no) exposure.", zh: "需要二分类（是/否）暴露。" });

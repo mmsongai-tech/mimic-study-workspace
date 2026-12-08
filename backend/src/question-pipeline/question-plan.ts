@@ -7,6 +7,7 @@ import type { AnalysisMethodOption } from "../study-analysis/index.js";
 import type { CompiledStudyPlan, StudyFrame, StudyFrameSet } from "../study-framing/index.js";
 import type { StudyProtocol } from "../study-protocol/index.js";
 import type { MappingSummaryVariable, PlanOutcome } from "./plan-execution.js";
+import { unusedConcepts, unusedNumbers } from "./unused-in-plan.js";
 
 /**
  * A question's analysis plan before any patient data is read: every plan's design (as a target-trial protocol),
@@ -53,6 +54,8 @@ export interface QuestionPlanDraft {
   clarifications?: ClarificationRecord[];
   /** Ways on offered for a variable the mapping only partly covers, and the one taken. */
   mapping_clarifications?: MappingClarificationRecord[];
+  /** Numbers and named concepts the question gives that no aim uses (unused-in-plan); the run waits for the researcher. */
+  unused_in_plan?: { numbers: number[]; concepts: string[] };
 }
 
 export interface PlanChoices {
@@ -72,6 +75,30 @@ export interface LockedQuestionPlan {
   draft: QuestionPlanDraft;
   choices: PlanChoices;
 }
+
+/**
+ * What the platform could not settle by itself and asks the researcher instead of guessing: an outcome that names nothing measurable,
+ * a variable the mapping only partly covers, and a drug name only the model translated. A plan with open questions never runs
+ * unattended; once they are answered it runs without a second confirmation.
+ */
+export interface OpenQuestion { kind: "reading" | "mapping" | "translation" | "unused"; frame_id: string; text: string }
+export const MODEL_TRANSLATION = /^“(.+?)” is not in the drug catalog; the model translated it as “(.+?)”/u;
+/**
+ * What the researcher wrote that no aim uses (unused-in-plan): a number (a cut-off, a group bound, an age, a time) or a named concept.
+ * Asked, never dropped silently; the researcher confirms the plan as it is or rewrites the question.
+ */
+export const unusedInPlan = (draft: Pick<QuestionPlanDraft, "frame_set"> & Partial<Pick<QuestionPlanDraft, "plans" | "question">>): { numbers: number[]; concepts: string[] } => {
+  const frames = draft.frame_set.frames;
+  if (!frames.length) return { numbers: [], concepts: [] };
+  const specs = (draft.plans ?? []).map((plan) => plan.plan.study_spec);
+  return { numbers: unusedNumbers(draft.question ?? draft.frame_set.original_question, frames, specs), concepts: unusedConcepts(frames) };
+};
+export const openQuestions = (draft: Pick<QuestionPlanDraft, "clarifications" | "mapping_clarifications" | "frame_set"> & Partial<Pick<QuestionPlanDraft, "plans" | "question">>): OpenQuestion[] => [
+  ...(() => { const unused = (draft as { unused_in_plan?: { numbers: number[]; concepts: string[] } }).unused_in_plan ?? unusedInPlan(draft); const items = [...unused.numbers.map(String), ...unused.concepts]; return items.length ? [{ kind: "unused" as const, frame_id: draft.frame_set.frames[0]!.frame_id, text: items.join(", ") }] : []; })(),
+  ...(draft.clarifications ?? []).filter(({ chosen }) => !chosen).map(({ frame_id, text }) => ({ kind: "reading" as const, frame_id, text })),
+  ...(draft.mapping_clarifications ?? []).filter(({ chosen }) => !chosen).map(({ frame_id, written, term }) => ({ kind: "mapping" as const, frame_id, text: written ?? term })),
+  ...draft.frame_set.frames.flatMap((frame) => frame.assumptions.map((line) => MODEL_TRANSLATION.exec(line)?.[1]).filter((text): text is string => Boolean(text)).map((text) => ({ kind: "translation" as const, frame_id: frame.frame_id, text }))),
+];
 
 export class PlanLockError extends Error {}
 

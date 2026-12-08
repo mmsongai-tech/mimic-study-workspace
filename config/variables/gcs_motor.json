@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0.0",
+  "version": "1.0.1",
+  "status": "team_reviewed",
+  "author": "platform-team",
+  "definition_id": "gcs_motor",
+  "kind": "lab_or_chart",
+  "labels": {
+    "en": "GCS motor response",
+    "zh": "GCS运动反应"
+  },
+  "synonyms": [
+    "GCS motor"
+  ],
+  "meaning": "Glasgow Coma Scale motor component charted in the ICU (1–6); the first recorded value of the window.",
+  "items": {
+    "table": "chartevents",
+    "item_ids": [
+      223901
+    ],
+    "valid_range": {
+      "min": 0,
+      "max": 7
+    },
+    "aggregation": "first"
+  }
+}

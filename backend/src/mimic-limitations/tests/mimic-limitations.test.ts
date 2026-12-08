@@ -40,7 +40,8 @@ test("substitutes unmeasurable death causes and excludes diagnosis-only outcome 
     { text: "心肌梗死", label_en: "Myocardial infarction", category: "diagnosis" },
     { text: "中风", label_en: "Stroke", category: "diagnosis" },
   ]);
-  assert.deepEqual(result.kept, [{ text: "心血管死亡", concept_en: "All-cause death", substituted_from: "心血管死亡" }]);
+  assert.deepEqual(result.kept.map(({ text, concept_en, substituted_from, concept_zh }) => ({ text, concept_en, substituted_from, concept_zh })), [{ text: "心血管死亡", concept_en: "All-cause death", substituted_from: "心血管死亡", concept_zh: "全因死亡" }]);
+  assert.match(result.kept[0]!.reason!.en, /does not record cause of death/u);
   assert.deepEqual(result.excluded.map(({ text }) => text), ["心肌梗死", "中风"]);
   assert.match(result.excluded[0]!.reason.zh, /无法证明发生在暴露之后/u);
 });
@@ -65,7 +66,12 @@ test("an aim that needs data MIMIC-IV does not hold is stopped with the reason, 
   const make = (question: string, overrides: Partial<FrameExtraction>) => buildFrames({ question, sub_question: question, first_id: 1, extraction: extraction(overrides) })[0]!;
   const cases: Array<[string, Partial<FrameExtraction>, string | undefined]> = [
     ["Does the chest X-ray finding predict ventilation?", { goal: "predict", exposure: "chest X-ray finding", outcomes: ["mechanical ventilation"] }, "exposure"],
-    ["射血分数降低的心衰患者使用β受体阻滞剂与死亡", { population: "射血分数降低的心衰患者", exposure: "β受体阻滞剂", outcomes: ["死亡"] }, "population"],
+    // The heart-failure type is coded (systolic/diastolic heart failure), so HFrEF is answerable; a measured ejection fraction is not.
+    ["射血分数降低的心衰患者使用β受体阻滞剂与死亡", { population: "射血分数降低的心衰患者", exposure: "β受体阻滞剂", outcomes: ["死亡"] }, undefined],
+    // A heart-failure population with an ejection-fraction cut-off is the coded type (frame-rules heartFailureByEjectionFraction).
+    ["射血分数<40%的心衰患者使用β受体阻滞剂与死亡", { population: "射血分数<40%的心衰患者", exposure: "β受体阻滞剂", outcomes: ["死亡"] }, undefined],
+    ["射血分数<40%的患者使用β受体阻滞剂与死亡", { population: "射血分数<40%的患者", exposure: "β受体阻滞剂", outcomes: ["死亡"] }, "population"],
+    ["Is LVEF associated with death in heart failure?", { goal: "relate_factor", population: "heart failure", exposure: "LVEF", outcomes: ["death"] }, "exposure"],
     ["Is the drug associated with 30-day readmission?", { exposure: "statin", outcomes: ["30-day readmission"] }, undefined], // answered by the derived readmission variables, with the cautions of readmission_this_hospital_only
     ["儿童脓毒症患者使用激素与死亡", { population: "儿童脓毒症患者", exposure: "激素", outcomes: ["死亡"] }, "population"],
     ["In patients with ARDS, is statin use before ICU admission associated with lower 30-day mortality?", { population: "ARDS", exposure: "statin use before", outcomes: ["30-day mortality"] }, "exposure"],
@@ -88,7 +94,7 @@ test("no rule refuses a question for something the concept pack can answer", asy
   for (const entry of knowledge.entries) {
     const rule = entry.frame_rule;
     if (rule?.action !== "not_answerable") continue;
-    for (const keyword of rule.keywords) for (const concept of pack.mappings) if (names(concept).includes(keyword.toLocaleLowerCase())) clashes.push(`${entry.id} refuses “${keyword}” but the pack defines ${concept.concept_id}`);
+    for (const keyword of rule.keywords) for (const concept of pack.mappings) if (names(concept).includes(keyword.toLocaleLowerCase()) && !(rule.except_keywords ?? []).some((except) => names(concept).includes(except.toLocaleLowerCase()))) clashes.push(`${entry.id} refuses “${keyword}” but the pack defines ${concept.concept_id}`);
   }
   assert.deepEqual(clashes, [], "a refusal rule contradicts a defined variable: remove the refusal or the variable");
 });

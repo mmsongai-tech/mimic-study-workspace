@@ -1,0 +1,33 @@
+{
+  "schema_version": "1.0.0",
+  "version": "1.0.0",
+  "status": "team_reviewed",
+  "author": "platform-team",
+  "definition_id": "arterial_ph",
+  "kind": "lab_or_chart",
+  "labels": {
+    "en": "Blood pH",
+    "zh": "血液pH"
+  },
+  "synonyms": [
+    "pH",
+    "blood pH",
+    "arterial pH",
+    "血pH",
+    "动脉血pH",
+    "pH值"
+  ],
+  "meaning": "pH of a blood gas sample.",
+  "items": {
+    "table": "labevents",
+    "item_ids": [
+      50820
+    ],
+    "unit": "units",
+    "valid_range": {
+      "min": 6.5,
+      "max": 8.0
+    },
+    "aggregation": "first"
+  }
+}

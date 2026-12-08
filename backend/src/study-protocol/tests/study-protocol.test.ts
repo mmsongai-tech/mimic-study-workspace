@@ -120,3 +120,17 @@ test("the protocol adjusts for a second change mediator, as the model does, and 
   assert.equal(confounders.emulation, "Age, Heart rate change");
   assert.equal(confounders.emulation_zh, "Age、Heart rate change");
 });
+
+test("describes follow-up of a readmission outcome from discharge, not over the stay", () => {
+  const alive = { condition_id: "population.discharged_alive", source_text: "discharged alive", kind: "concept" as const, concept: "Discharged alive", assertion: "present" as const };
+  const disease = { condition_id: "population.target", source_text: "heart failure", kind: "concept" as const, concept: "Heart failure", assertion: "present" as const };
+  const readmission = buildStudyProtocol({ study_spec: spec({ population: { description: "heart failure", criteria: { condition_id: "population", source_text: "heart failure", kind: "all", operands: [disease, alive] } },
+    outcome: { name: "Readmission for Heart failure within 365 days", role: "outcome", operational_definition: "Any readmission during follow-up." } }) });
+  const row = readmission.elements.find(({ key }) => key === "follow_up")!;
+  assert.match(row.emulation, /from discharge of the index admission to 365 days after it/u);
+  assert.match(row.emulation_zh!, /出院后 365 天内/u);
+  assert.doesNotMatch(row.emulation_zh!, /本次住院结束期间/u);
+  // Excluding patients discharged alive is not a readmission design: the stay window is kept.
+  const negated = buildStudyProtocol({ study_spec: spec({ population: { description: "heart failure", criteria: { condition_id: "population", source_text: "x", kind: "not", operand: alive } } }) });
+  assert.match(negated.elements.find(({ key }) => key === "follow_up")!.emulation, /end of the index encounter/u);
+});

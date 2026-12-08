@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0.0",
+  "version": "1.0.0",
+  "status": "team_reviewed",
+  "author": "platform-team",
+  "definition_id": "eosinophil_count",
+  "kind": "formula",
+  "labels": {
+    "en": "Eosinophil count",
+    "zh": "嗜酸性粒细胞计数"
+  },
+  "synonyms": [
+    "eosinophil count",
+    "absolute eosinophil count",
+    "blood eosinophil count",
+    "eosinophils",
+    "AEC",
+    "嗜酸性粒细胞",
+    "血嗜酸性粒细胞计数",
+    "嗜酸粒细胞计数",
+    "外周血嗜酸性粒细胞计数",
+    "入院血嗜酸性粒细胞计数"
+  ],
+  "meaning": "Absolute eosinophil count in K/uL (thousand cells per microlitre; 300 cells/uL is 0.3), computed as white cell count x eosinophil percentage / 100 from the same blood count, as MIMIC-IV studies usually do: the directly reported absolute count is charted for few patients.",
+  "formula": {
+    "expression": "wbc * epct / 100",
+    "variables": {
+      "wbc": "wbc",
+      "epct": "eosinophil_percentage"
+    }
+  }
+}

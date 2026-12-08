@@ -86,7 +86,9 @@ export function planSentence(dict: Dict, lang: Lang, plan: PlanLike, frame: Stud
   const levels = frame?.exposure?.categories || [];
   const treatment = frame?.facets?.goal === "evaluate_treatment";
   const active = treatment && plan.exposure_level && !frame?.comparator?.text && frame?.comparator?.kind !== "absence";
-  const population = slotText(lang, frame?.population) || (active ? dict.listedAny : dict.allAdults);
+  const basePopulation = slotText(lang, frame?.population) || (active ? dict.listedAny : dict.allAdults);
+  // An aim restricted to one subgroup (one sex, with or without a condition) names it with the population.
+  const population = frame?.subgroup ? (lang === "zh" ? `${basePopulation}（${frame.subgroup.label.zh}）` : `${basePopulation} (${frame.subgroup.label.en})`) : basePopulation;
   const exposure = plan.exposure_level
     ? levelLabel(lang, frame, plan.exposure_level)
     : slotText(lang, frame?.exposure) || spec.exposure_or_predictors?.[0]?.name || "";
@@ -147,6 +149,31 @@ export function aimsOf<T>(items: T[], frames: StudyFrame[], planOf: (item: T) =>
     aim.items.push(item);
   }
   return aims;
+}
+
+/**
+ * Aims as the plan page shows them: the question's own aims first, then each part of the question that was rewritten
+ * automatically (`source`, a refused aim) followed by the aims it became. `index` is the aim's number on the page (0-based).
+ */
+export interface AimSection<T> {
+  source?: StudyFrame;
+  aims: Array<{ aim: Aim<T>; index: number }>;
+}
+
+export function aimSections<T>(aims: Aim<T>[], frames: StudyFrame[]): AimSection<T>[] {
+  const sections: AimSection<T>[] = [];
+  aims.forEach((aim, index) => {
+    const from = aim.frame?.reformulation?.from_frame_id;
+    const last = sections[sections.length - 1];
+    if (last && last.source?.frame_id === from) { last.aims.push({ aim, index }); return; }
+    sections.push({ source: from ? frames.find((frame) => frame.frame_id === from) : undefined, aims: [{ aim, index }] });
+  });
+  return sections;
+}
+
+/** The refused aims shown above the aims they were rewritten into (so the list of parts that could not be analysed leaves them out). */
+export function rewrittenSources<T>(aims: Aim<T>[]): Set<string> {
+  return new Set(aims.flatMap((aim) => aim.frame?.reformulation ? [aim.frame.reformulation.from_frame_id] : []));
 }
 
 export function warningsOf(protocol: DraftPlan["protocol"] | undefined) {

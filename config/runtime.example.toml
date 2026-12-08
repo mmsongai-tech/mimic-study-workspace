@@ -55,10 +55,15 @@ max_output_bytes = 2000000
 allowed_python_packages = ["json", "sys", "math", "statistics", "csv", "numpy", "pandas", "scipy", "statsmodels", "sklearn", "lifelines"]
 allowed_r_packages = ["jsonlite", "stats", "survival", "splines", "boot", "MASS"]
 
-# The kinds of question this release accepts. An aim of another type (here dose_response, effect_modification and
-# mediation) is not planned; it is reported among the unanswered aims with the reason.
+# The kinds of question this release accepts. An aim of another type (here dose_response and
+# mediation) is not planned; it is reported among the unanswered aims with the reason, and rewritten automatically into
+# the nearest aims of accepted types (overall or total effect, use vs no use, one subgroup at a time), at most
+# max_aims_per_question new aims per question (0 turns the rewriting off). The user still confirms the plan.
 [question_scope]
-allowed_study_types = ["descriptive", "group_comparison", "association", "treatment_effect", "time_to_event", "longitudinal_change", "prediction"]
+allowed_study_types = ["descriptive", "group_comparison", "association", "treatment_effect", "time_to_event", "longitudinal_change", "effect_modification", "prediction"]
+
+[question_scope.nearest_answerable]
+max_aims_per_question = 6
 
 [research_design]
 supported_study_spec_versions = ["1.0.0"]

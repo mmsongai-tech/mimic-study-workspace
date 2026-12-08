@@ -1,10 +1,14 @@
 {
   "schema_version": "1.0.0",
-  "knowledge_version": "1.5.0",
-  "provenance": "Project-authored from the WHO ATC classification (C09A, C09C, C07, C08, C03, N02A, C10AA, C02CA, G04CA, R03AC, R03BB) for ingredients marketed in the United States during the MIMIC-IV period. Written by the coding agent on 2026-09-24; pending clinical review. Added 2026-10-18: alpha blockers, beta-2 agonists, short- and long-acting muscarinic antagonists. 1.4.0 (2026-10-27): locally applied dosage forms (ointments, creams, gels, eye and ear drops, nasal, rectal, vaginal and rinse forms) are left out of every class by one catalogue-wide rule over whole label words instead of word lists on twelve ingredients, so the topical diltiazem and nifedipine ointments no longer count as calcium-channel blockers and 'Oint' counts as an ointment; a class lists the forms that are its own route (ophthalmic beta blockers: eye forms; laxatives: rectal forms; opioids: nasal and rectal forms, which are systemic for butorphanol, morphine and hydromorphone). 1.5.0 (2026-10-28): warfarin is in the catalogue as the vitamin K antagonists (B01AA); 'oral anticoagulants' is a class of its own (warfarin and the direct oral anticoagulants) instead of a synonym of the direct oral anticoagulants, which silently left warfarin out, and 'direct anticoagulants' (which also names injectable direct thrombin inhibitors) no longer names the direct oral anticoagulants. A synonym narrower than its class now names a class of its own (地平类: the dihydropyridine calcium-channel blockers, without diltiazem and verapamil; stool softener: docusate, not every laxative), and one broader than its class is removed ('glaucoma eye drops' also covers prostaglandin analogues, carbonic anhydrase inhibitors and alpha agonists, not only the ophthalmic beta blockers). The direct oral anticoagulants have their Chinese and trade names (阿哌沙班, 达比加群, 依度沙班, 利伐沙班; Eliquis, Pradaxa, Savaysa, Lixiana, Xarelto).",
+  "knowledge_version": "1.11.0",
+  "provenance": "Project-authored from the WHO ATC classification (C09A, C09C, C07, C08, C03, N02A, C10AA, C02CA, G04CA, R03AC, R03BB) for ingredients marketed in the United States during the MIMIC-IV period. Written by the coding agent on 2026-09-24; pending clinical review. Added 2026-10-18: alpha blockers, beta-2 agonists, short- and long-acting muscarinic antagonists. 1.4.0 (2026-10-27): locally applied dosage forms (ointments, creams, gels, eye and ear drops, nasal, rectal, vaginal and rinse forms) are left out of every class by one catalogue-wide rule over whole label words instead of word lists on twelve ingredients, so the topical diltiazem and nifedipine ointments no longer count as calcium-channel blockers and 'Oint' counts as an ointment; a class lists the forms that are its own route (ophthalmic beta blockers: eye forms; laxatives: rectal forms; opioids: nasal and rectal forms, which are systemic for butorphanol, morphine and hydromorphone). 1.5.0 (2026-10-28): warfarin is in the catalogue as the vitamin K antagonists (B01AA); 'oral anticoagulants' is a class of its own (warfarin and the direct oral anticoagulants) instead of a synonym of the direct oral anticoagulants, which silently left warfarin out, and 'direct anticoagulants' (which also names injectable direct thrombin inhibitors) no longer names the direct oral anticoagulants. A synonym narrower than its class now names a class of its own (地平类: the dihydropyridine calcium-channel blockers, without diltiazem and verapamil; stool softener: docusate, not every laxative), and one broader than its class is removed ('glaucoma eye drops' also covers prostaglandin analogues, carbonic anhydrase inhibitors and alpha agonists, not only the ophthalmic beta blockers). The direct oral anticoagulants have their Chinese and trade names (阿哌沙班, 达比加群, 依度沙班, 利伐沙班; Eliquis, Pradaxa, Savaysa, Lixiana, Xarelto). 1.6.0 (2026-11-26): mineralocorticoid receptor antagonists (C03DA: spironolactone, eplerenone, finerenone; 醛固酮受体拮抗剂/阻断剂, MRA) and RAAS inhibitors (C09: the ACE inhibitors and ARBs, sacubitril-valsartan and aliskiren; RAAS抑制剂) are classes of their own, so a question naming either no longer stops unmapped or on a partial match. The aldosterone antagonists stay in the diuretics (C03) as before; RAAS inhibitors leave the aldosterone antagonists out, as the usual clinical grouping and the team's questions (which list them separately) do. 1.7.0 (2026-11-26): common classes from the WHO ATC classification that questions name: SGLT2 inhibitors (A10BK), GLP-1 receptor agonists (A10BJ), DPP-4 inhibitors (A10BH), sulfonylureas (A10BB), biguanides (A10BA), insulins (A10A), loop diuretics (C03C), thiazide and thiazide-like diuretics (C03A, C03BA), organic nitrates (C01DA), antiplatelet drugs (B01AC), heparins (B01AB), cardiac glycosides (C01AA) and ARNI (C09DX04); pending clinical review. Added 2026-12-01: albumin (B05AA01), a substance that is also a laboratory measurement (measured_substance: read as the drug only in a treatment comparison).",
   "label_exclusions": {
     "valsartan": [
       "sacubitril"
+    ],
+    "heparin": [
+      "flush",
+      "lock"
     ]
   },
   "local_dosage_forms": {
@@ -54,6 +58,52 @@
     "rinse": [
       "mouthwash",
       "rinse"
+    ],
+    "line": [
+      "flush",
+      "lock"
+    ]
+  },
+  "local_dosage_routes": {
+    "topical": [
+      "TP"
+    ],
+    "eye": [
+      "BOTH EYES",
+      "RIGHT EYE",
+      "LEFT EYE",
+      "OU",
+      "OD",
+      "OS",
+      "INTRAVITREAL"
+    ],
+    "ear": [
+      "BOTH EARS",
+      "LEFT EAR",
+      "RIGHT EAR",
+      "AD",
+      "AS",
+      "AU"
+    ],
+    "rectal": [
+      "PR"
+    ],
+    "vaginal": [
+      "VG",
+      "PV"
+    ],
+    "nasal": [
+      "NU",
+      "NAS",
+      "NS",
+      "INTRANASAL"
+    ],
+    "line": [
+      "LOCK",
+      "FLUSH",
+      "DWELL",
+      "IV FLUSH",
+      "IV FLUSH*"
     ]
   },
   "ingredient_names": {
@@ -399,6 +449,254 @@
     "rivaroxaban": [
       "利伐沙班",
       "Xarelto"
+    ],
+    "finerenone": [
+      "非奈利酮"
+    ],
+    "aliskiren": [
+      "阿利吉仑"
+    ],
+    "sacubitril": [
+      "沙库巴曲",
+      "沙库巴曲缬沙坦",
+      "Entresto",
+      "诺欣妥"
+    ],
+    "canagliflozin": [
+      "卡格列净"
+    ],
+    "dapagliflozin": [
+      "达格列净"
+    ],
+    "empagliflozin": [
+      "恩格列净"
+    ],
+    "ertugliflozin": [
+      "艾托格列净"
+    ],
+    "albiglutide": [
+      "阿必鲁肽"
+    ],
+    "dulaglutide": [
+      "度拉糖肽"
+    ],
+    "exenatide": [
+      "艾塞那肽"
+    ],
+    "liraglutide": [
+      "利拉鲁肽"
+    ],
+    "lixisenatide": [
+      "利司那肽"
+    ],
+    "semaglutide": [
+      "司美格鲁肽"
+    ],
+    "alogliptin": [
+      "阿格列汀"
+    ],
+    "linagliptin": [
+      "利格列汀"
+    ],
+    "saxagliptin": [
+      "沙格列汀"
+    ],
+    "sitagliptin": [
+      "西格列汀"
+    ],
+    "glimepiride": [
+      "格列美脲"
+    ],
+    "glipizide": [
+      "格列吡嗪"
+    ],
+    "glyburide": [
+      "格列本脲",
+      "glibenclamide"
+    ],
+    "metformin": [
+      "二甲双胍"
+    ],
+    "isosorbide dinitrate": [
+      "硝酸异山梨酯"
+    ],
+    "isosorbide mononitrate": [
+      "单硝酸异山梨酯"
+    ],
+    "nitroglycerin": [
+      "硝酸甘油"
+    ],
+    "aspirin": [
+      "阿司匹林"
+    ],
+    "cilostazol": [
+      "西洛他唑"
+    ],
+    "clopidogrel": [
+      "氯吡格雷"
+    ],
+    "dipyridamole": [
+      "双嘧达莫"
+    ],
+    "prasugrel": [
+      "普拉格雷"
+    ],
+    "ticagrelor": [
+      "替格瑞洛"
+    ],
+    "dalteparin": [
+      "达肝素",
+      "达肝素钠"
+    ],
+    "enoxaparin": [
+      "依诺肝素",
+      "依诺肝素钠"
+    ],
+    "fondaparinux": [
+      "磺达肝癸钠"
+    ],
+    "heparin": [
+      "肝素"
+    ],
+    "digoxin": [
+      "地高辛"
+    ],
+    "albumin": [
+      "白蛋白",
+      "人血白蛋白",
+      "人血清白蛋白",
+      "human albumin"
+    ],
+    "tinzaparin": [
+      "亭扎肝素"
+    ],
+    "propofol": [
+      "丙泊酚"
+    ],
+    "midazolam": [
+      "咪达唑仑"
+    ],
+    "lorazepam": [
+      "劳拉西泮"
+    ],
+    "dexmedetomidine": [
+      "右美托咪定"
+    ],
+    "vancomycin": [
+      "万古霉素"
+    ],
+    "piperacillin": [
+      "pip-tazo",
+      "piperacillin-tazobactam",
+      "piperacillin/tazobactam",
+      "zosyn",
+      "哌拉西林",
+      "哌拉西林-他唑巴坦",
+      "哌拉西林/他唑巴坦",
+      "哌拉西林他唑巴坦"
+    ],
+    "cefepime": [
+      "头孢吡肟"
+    ],
+    "ceftriaxone": [
+      "头孢曲松"
+    ],
+    "ceftazidime": [
+      "头孢他啶"
+    ],
+    "cefazolin": [
+      "头孢唑林"
+    ],
+    "cefuroxime": [
+      "头孢呋辛"
+    ],
+    "meropenem": [
+      "美罗培南"
+    ],
+    "imipenem": [
+      "亚胺培南",
+      "亚胺培南西司他丁"
+    ],
+    "ertapenem": [
+      "厄他培南"
+    ],
+    "ampicillin": [
+      "ampicillin-sulbactam",
+      "氨苄西林",
+      "氨苄西林舒巴坦"
+    ],
+    "amoxicillin": [
+      "阿莫西林",
+      "阿莫西林克拉维酸"
+    ],
+    "nafcillin": [
+      "萘夫西林"
+    ],
+    "oxacillin": [
+      "苯唑西林"
+    ],
+    "penicillin": [
+      "青霉素"
+    ],
+    "aztreonam": [
+      "氨曲南"
+    ],
+    "gentamicin": [
+      "庆大霉素"
+    ],
+    "tobramycin": [
+      "妥布霉素"
+    ],
+    "amikacin": [
+      "阿米卡星"
+    ],
+    "ciprofloxacin": [
+      "环丙沙星"
+    ],
+    "levofloxacin": [
+      "左氧氟沙星"
+    ],
+    "moxifloxacin": [
+      "莫西沙星"
+    ],
+    "azithromycin": [
+      "阿奇霉素"
+    ],
+    "clarithromycin": [
+      "克拉霉素"
+    ],
+    "doxycycline": [
+      "多西环素"
+    ],
+    "linezolid": [
+      "利奈唑胺"
+    ],
+    "daptomycin": [
+      "达托霉素"
+    ],
+    "metronidazole": [
+      "甲硝唑"
+    ],
+    "clindamycin": [
+      "克林霉素"
+    ],
+    "sulfamethoxazole": [
+      "TMP-SMX",
+      "bactrim",
+      "trimethoprim-sulfamethoxazole",
+      "复方磺胺甲噁唑",
+      "磺胺甲噁唑"
+    ],
+    "colistin": [
+      "多黏菌素E",
+      "黏菌素"
+    ],
+    "tigecycline": [
+      "替加环素"
+    ],
+    "sodium bicarbonate": [
+      "碳酸氢钠",
+      "NaHCO3"
     ]
   },
   "classes": [
@@ -607,6 +905,90 @@
         "spironolactone",
         "torsemide",
         "triamterene"
+      ]
+    },
+    {
+      "class_id": "mineralocorticoid_receptor_antagonists",
+      "atc": "C03DA",
+      "labels": {
+        "en": "Mineralocorticoid receptor antagonists (aldosterone antagonists)",
+        "zh": "醛固酮受体拮抗剂（盐皮质激素受体拮抗剂，MRA）"
+      },
+      "synonyms": [
+        "mineralocorticoid receptor antagonist",
+        "mineralocorticoid receptor antagonists",
+        "MRA",
+        "MRAs",
+        "aldosterone antagonist",
+        "aldosterone antagonists",
+        "aldosterone receptor antagonist",
+        "aldosterone receptor antagonists",
+        "aldosterone receptor blocker",
+        "aldosterone receptor blockers",
+        "aldosterone blocker",
+        "醛固酮受体拮抗剂",
+        "醛固酮受体阻断剂",
+        "醛固酮受体阻滞剂",
+        "醛固酮拮抗剂",
+        "盐皮质激素受体拮抗剂",
+        "盐皮质激素受体阻断剂"
+      ],
+      "ingredients": [
+        "eplerenone",
+        "finerenone",
+        "spironolactone"
+      ]
+    },
+    {
+      "class_id": "raas_inhibitors",
+      "atc": "C09",
+      "labels": {
+        "en": "Renin-angiotensin system inhibitors (ACE inhibitors, ARBs, ARNI, direct renin inhibitor)",
+        "zh": "RAAS抑制剂（ACEI、ARB、ARNI、直接肾素抑制剂）"
+      },
+      "synonyms": [
+        "RAAS inhibitor",
+        "RAAS inhibitors",
+        "RAS inhibitor",
+        "RAS inhibitors",
+        "renin-angiotensin system inhibitor",
+        "renin-angiotensin system inhibitors",
+        "renin-angiotensin-aldosterone system inhibitor",
+        "renin-angiotensin-aldosterone system inhibitors",
+        "renin angiotensin aldosterone system inhibitors",
+        "RAAS blocker",
+        "RAAS blockers",
+        "RAS blockade",
+        "RAAS抑制剂",
+        "RAS抑制剂",
+        "RAAS阻滞剂",
+        "RAAS阻断剂",
+        "肾素-血管紧张素系统抑制剂",
+        "肾素-血管紧张素-醛固酮系统抑制剂",
+        "肾素血管紧张素醛固酮系统抑制剂"
+      ],
+      "ingredients": [
+        "aliskiren",
+        "azilsartan",
+        "benazepril",
+        "candesartan",
+        "captopril",
+        "enalapril",
+        "enalaprilat",
+        "eprosartan",
+        "fosinopril",
+        "irbesartan",
+        "lisinopril",
+        "losartan",
+        "moexipril",
+        "olmesartan",
+        "perindopril",
+        "quinapril",
+        "ramipril",
+        "sacubitril",
+        "telmisartan",
+        "trandolapril",
+        "valsartan"
       ]
     },
     {
@@ -1033,6 +1415,34 @@
       ]
     },
     {
+      "class_id": "sedatives",
+      "atc": "N01AX10/N05CM18/N05CD08/N05BA06",
+      "labels": {
+        "en": "ICU sedatives",
+        "zh": "镇静药物"
+      },
+      "synonyms": [
+        "sedative",
+        "sedatives",
+        "sedative drugs",
+        "sedative agents",
+        "sedation drugs",
+        "sedation",
+        "镇静药",
+        "镇静药物",
+        "镇静剂",
+        "镇静类药物",
+        "镇静药品",
+        "镇静"
+      ],
+      "ingredients": [
+        "dexmedetomidine",
+        "lorazepam",
+        "midazolam",
+        "propofol"
+      ]
+    },
+    {
       "class_id": "systemic_corticosteroids",
       "atc": "H02AB",
       "labels": {
@@ -1078,6 +1488,426 @@
         "prasugrel",
         "ticagrelor",
         "ticlopidine"
+      ]
+    },
+    {
+      "class_id": "sglt2_inhibitors",
+      "atc": "A10BK",
+      "labels": {
+        "en": "SGLT2 inhibitors",
+        "zh": "SGLT2 抑制剂（列净类）"
+      },
+      "synonyms": [
+        "SGLT2 inhibitor",
+        "SGLT2 inhibitors",
+        "SGLT-2 inhibitor",
+        "SGLT-2 inhibitors",
+        "sodium-glucose cotransporter 2 inhibitor",
+        "gliflozin",
+        "gliflozins",
+        "SGLT2抑制剂",
+        "SGLT-2抑制剂",
+        "钠-葡萄糖协同转运蛋白2抑制剂",
+        "列净类"
+      ],
+      "ingredients": [
+        "canagliflozin",
+        "dapagliflozin",
+        "empagliflozin",
+        "ertugliflozin"
+      ]
+    },
+    {
+      "class_id": "glp1_receptor_agonists",
+      "atc": "A10BJ",
+      "labels": {
+        "en": "GLP-1 receptor agonists",
+        "zh": "GLP-1 受体激动剂"
+      },
+      "synonyms": [
+        "GLP-1 receptor agonist",
+        "GLP-1 receptor agonists",
+        "GLP-1 agonist",
+        "GLP-1 agonists",
+        "GLP-1 RA",
+        "GLP1 agonist",
+        "GLP-1受体激动剂",
+        "GLP-1激动剂",
+        "胰高血糖素样肽-1受体激动剂"
+      ],
+      "ingredients": [
+        "albiglutide",
+        "dulaglutide",
+        "exenatide",
+        "liraglutide",
+        "lixisenatide",
+        "semaglutide"
+      ]
+    },
+    {
+      "class_id": "dpp4_inhibitors",
+      "atc": "A10BH",
+      "labels": {
+        "en": "DPP-4 inhibitors",
+        "zh": "DPP-4 抑制剂（列汀类）"
+      },
+      "synonyms": [
+        "DPP-4 inhibitor",
+        "DPP-4 inhibitors",
+        "DPP4 inhibitor",
+        "gliptin",
+        "gliptins",
+        "DPP-4抑制剂",
+        "二肽基肽酶4抑制剂",
+        "列汀类"
+      ],
+      "ingredients": [
+        "alogliptin",
+        "linagliptin",
+        "saxagliptin",
+        "sitagliptin"
+      ]
+    },
+    {
+      "class_id": "sulfonylureas",
+      "atc": "A10BB",
+      "labels": {
+        "en": "Sulfonylureas",
+        "zh": "磺脲类"
+      },
+      "synonyms": [
+        "sulfonylurea",
+        "sulfonylureas",
+        "sulphonylurea",
+        "sulphonylureas",
+        "磺脲类",
+        "磺酰脲类",
+        "磺脲类降糖药"
+      ],
+      "ingredients": [
+        "glimepiride",
+        "glipizide",
+        "glyburide"
+      ]
+    },
+    {
+      "class_id": "biguanides",
+      "atc": "A10BA",
+      "labels": {
+        "en": "Biguanides (metformin)",
+        "zh": "双胍类（二甲双胍）"
+      },
+      "synonyms": [
+        "biguanide",
+        "biguanides",
+        "双胍类"
+      ],
+      "ingredients": [
+        "metformin"
+      ]
+    },
+    {
+      "class_id": "insulins",
+      "atc": "A10A",
+      "labels": {
+        "en": "Insulins",
+        "zh": "胰岛素"
+      },
+      "synonyms": [
+        "insulin",
+        "insulins",
+        "insulin therapy",
+        "胰岛素",
+        "胰岛素治疗"
+      ],
+      "ingredients": [
+        "insulin"
+      ]
+    },
+    {
+      "class_id": "loop_diuretics",
+      "atc": "C03C",
+      "labels": {
+        "en": "Loop diuretics",
+        "zh": "袢利尿剂"
+      },
+      "synonyms": [
+        "loop diuretic",
+        "loop diuretics",
+        "袢利尿剂",
+        "襻利尿剂"
+      ],
+      "ingredients": [
+        "bumetanide",
+        "ethacrynic acid",
+        "furosemide",
+        "torsemide"
+      ]
+    },
+    {
+      "class_id": "thiazide_diuretics",
+      "atc": "C03A",
+      "labels": {
+        "en": "Thiazide and thiazide-like diuretics",
+        "zh": "噻嗪类利尿剂"
+      },
+      "synonyms": [
+        "thiazide",
+        "thiazides",
+        "thiazide diuretic",
+        "thiazide diuretics",
+        "thiazide-like diuretic",
+        "噻嗪类利尿剂",
+        "噻嗪类"
+      ],
+      "ingredients": [
+        "chlorothiazide",
+        "chlorthalidone",
+        "hydrochlorothiazide",
+        "indapamide",
+        "metolazone"
+      ]
+    },
+    {
+      "class_id": "nitrates",
+      "atc": "C01DA",
+      "labels": {
+        "en": "Organic nitrates",
+        "zh": "硝酸酯类"
+      },
+      "synonyms": [
+        "nitrate",
+        "nitrates",
+        "organic nitrates",
+        "硝酸酯类",
+        "硝酸酯"
+      ],
+      "ingredients": [
+        "isosorbide dinitrate",
+        "isosorbide mononitrate",
+        "nitroglycerin"
+      ]
+    },
+    {
+      "class_id": "antiplatelets",
+      "atc": "B01AC",
+      "labels": {
+        "en": "Antiplatelet drugs",
+        "zh": "抗血小板药"
+      },
+      "synonyms": [
+        "antiplatelet",
+        "antiplatelets",
+        "antiplatelet drug",
+        "antiplatelet drugs",
+        "antiplatelet agent",
+        "抗血小板药",
+        "抗血小板药物",
+        "抗血小板治疗"
+      ],
+      "ingredients": [
+        "aspirin",
+        "cilostazol",
+        "clopidogrel",
+        "dipyridamole",
+        "prasugrel",
+        "ticagrelor"
+      ]
+    },
+    {
+      "class_id": "heparins",
+      "atc": "B01AB",
+      "labels": {
+        "en": "Heparins",
+        "zh": "肝素类"
+      },
+      "synonyms": [
+        "heparin",
+        "heparins",
+        "肝素",
+        "肝素类"
+      ],
+      "ingredients": [
+        "dalteparin",
+        "enoxaparin",
+        "fondaparinux",
+        "heparin",
+        "tinzaparin"
+      ]
+    },
+    {
+      "class_id": "low_molecular_weight_heparins",
+      "atc": "B01AB04/B01AB05/B01AB10",
+      "labels": {
+        "en": "Low-molecular-weight heparins",
+        "zh": "低分子肝素"
+      },
+      "synonyms": [
+        "low molecular weight heparin",
+        "low-molecular-weight heparin",
+        "low molecular weight heparins",
+        "LMWH",
+        "LMWHs",
+        "低分子肝素",
+        "低分子量肝素",
+        "低分子肝素类"
+      ],
+      "ingredients": [
+        "dalteparin",
+        "enoxaparin",
+        "tinzaparin"
+      ]
+    },
+    {
+      "class_id": "unfractionated_heparin",
+      "atc": "B01AB01",
+      "labels": {
+        "en": "Unfractionated heparin",
+        "zh": "普通肝素"
+      },
+      "synonyms": [
+        "unfractionated heparin",
+        "UFH",
+        "standard heparin",
+        "普通肝素",
+        "标准肝素",
+        "未分级肝素",
+        "普通肝素钠"
+      ],
+      "ingredients": [
+        "heparin"
+      ]
+    },
+    {
+      "class_id": "cardiac_glycosides",
+      "atc": "C01AA",
+      "labels": {
+        "en": "Cardiac glycosides (digoxin)",
+        "zh": "洋地黄类（地高辛）"
+      },
+      "synonyms": [
+        "cardiac glycoside",
+        "cardiac glycosides",
+        "digitalis",
+        "洋地黄类",
+        "强心苷"
+      ],
+      "ingredients": [
+        "digoxin"
+      ]
+    },
+    {
+      "class_id": "arni",
+      "atc": "C09DX04",
+      "labels": {
+        "en": "Angiotensin receptor-neprilysin inhibitor (sacubitril-valsartan)",
+        "zh": "血管紧张素受体脑啡肽酶抑制剂（ARNI）"
+      },
+      "synonyms": [
+        "ARNI",
+        "angiotensin receptor-neprilysin inhibitor",
+        "angiotensin receptor neprilysin inhibitor",
+        "血管紧张素受体脑啡肽酶抑制剂"
+      ],
+      "ingredients": [
+        "sacubitril"
+      ]
+    },
+    {
+      "class_id": "albumin",
+      "atc": "B05AA01",
+      "labels": {
+        "en": "Albumin",
+        "zh": "白蛋白"
+      },
+      "synonyms": [
+        "albumin",
+        "human albumin",
+        "albumin infusion",
+        "白蛋白",
+        "人血白蛋白",
+        "人血清白蛋白",
+        "白蛋白输注",
+        "输注白蛋白"
+      ],
+      "ingredients": [
+        "albumin"
+      ],
+      "measured_substance": true
+    },
+    {
+      "class_id": "antibacterials",
+      "atc": "J01",
+      "labels": {
+        "en": "Systemic antibacterials",
+        "zh": "抗菌药物"
+      },
+      "synonyms": [
+        "antibiotic",
+        "antibiotics",
+        "antibacterial",
+        "antibacterials",
+        "antimicrobial",
+        "antimicrobials",
+        "抗生素",
+        "抗菌药",
+        "抗菌药物",
+        "抗感染药物"
+      ],
+      "ingredients": [
+        "amikacin",
+        "amoxicillin",
+        "ampicillin",
+        "azithromycin",
+        "aztreonam",
+        "cefazolin",
+        "cefepime",
+        "ceftazidime",
+        "ceftriaxone",
+        "cefuroxime",
+        "ciprofloxacin",
+        "clarithromycin",
+        "clindamycin",
+        "colistin",
+        "daptomycin",
+        "doxycycline",
+        "ertapenem",
+        "gentamicin",
+        "imipenem",
+        "levofloxacin",
+        "linezolid",
+        "meropenem",
+        "metronidazole",
+        "moxifloxacin",
+        "nafcillin",
+        "oxacillin",
+        "penicillin",
+        "piperacillin",
+        "sulfamethoxazole",
+        "tigecycline",
+        "tobramycin",
+        "vancomycin"
+      ]
+    },
+    {
+      "class_id": "sodium_bicarbonate",
+      "atc": "B05XA02",
+      "labels": {
+        "en": "Sodium bicarbonate",
+        "zh": "碳酸氢钠"
+      },
+      "synonyms": [
+        "sodium bicarbonate",
+        "bicarbonate therapy",
+        "NaHCO3",
+        "bicarbonate infusion",
+        "碳酸氢钠",
+        "碳酸氢钠注射液",
+        "补碱",
+        "碱剂"
+      ],
+      "ingredients": [
+        "sodium bicarbonate"
       ]
     }
   ]

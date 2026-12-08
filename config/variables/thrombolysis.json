@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0.0",
+  "version": "1.0.0",
+  "status": "team_reviewed",
+  "author": "platform-team",
+  "definition_id": "thrombolysis",
+  "kind": "drug",
+  "labels": {
+    "en": "Thrombolysis",
+    "zh": "溶栓治疗"
+  },
+  "synonyms": [
+    "thrombolytic therapy",
+    "systemic thrombolysis",
+    "thrombolytics",
+    "alteplase",
+    "tPA",
+    "溶栓",
+    "静脉溶栓",
+    "阿替普酶"
+  ],
+  "meaning": "Systemic alteplase (tPA) charted as an ICU infusion (inputevents 221319); thrombolysis given before ICU admission, or recorded only as a prescription, is not seen.",
+  "drug": {
+    "input_item_ids": [
+      221319
+    ]
+  }
+}

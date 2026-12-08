@@ -35,6 +35,9 @@ export interface FrameSlot {
   aggregation?: SlotAggregation;
   /** A cut-off written in the phrase ("≥75小时"); the outcome is whether it is met. */
   threshold?: { operator: "gt" | "gte" | "lt" | "lte"; value: number; unit?: string };
+  /** Groups of a measured value the researcher stated ("<3.5、3.5–5.0、>5.0 mmol/L"); the variable is compared in these groups. */
+  groups?: Array<{ label: string; lower?: number; lower_inclusive?: boolean; upper?: number; upper_inclusive?: boolean }>;
+  groups_unit?: string;
   /** `source`: "catalog" when a rule or lookup decided the label, "model" when the small model translated it. */
   normalized?: { label_en: string; category: SlotCategory; source?: "catalog" | "model" };
   categories?: string[];
@@ -51,6 +54,45 @@ export interface FrameSlot {
 export type FrameAmbiguityCode = "SLOT_MISSING" | "ASYMMETRIC_COMPARATOR" | "SLOT_NOT_IN_QUESTION" | "VAGUE_OUTCOME" | "OUTCOME_NOT_MEASURABLE" | "NOT_IN_MIMIC" | "QUESTION_NOT_READ" | "MODEL_NOT_RESPONDING" | "STUDY_TYPE_NOT_SUPPORTED";
 /** `message_zh` carries a Chinese message when the reason comes from a bilingual source (the limitations knowledge base). */
 export interface FrameAmbiguity { code: FrameAmbiguityCode; slot?: string; message: string; message_zh?: string }
+
+export interface LocalizedText { en: string; zh: string }
+
+/**
+ * One level of a variable that an aim is restricted to, analysed on its own (a subgroup). Only levels the StudySpec can state
+ * as a population condition: a sex, or whether a recorded condition is present.
+ */
+export interface FrameSubgroup {
+  /** The variable as the question names it and its English label. */
+  variable: { text: string; label_en: string };
+  level: { kind: "sex"; value: "F" | "M" } | { kind: "condition"; present: boolean };
+  /** Who is in the subgroup, in plain words ("女性" / "women"). */
+  label: LocalizedText;
+}
+
+/** The type-level rules that rewrite an aim of a kind the release does not analyse into the nearest kind it does (nearest-answerable.ts). */
+export const REFORMULATION_RULE_IDS = ["effect_modification.overall_effect", "effect_modification.within_each_level", "dose_response.use_vs_no_use", "mediation.total_effect"] as const;
+export type ReformulationRuleId = typeof REFORMULATION_RULE_IDS[number];
+
+/** Where an automatically rewritten aim came from, and what it does not show. */
+export interface FrameReformulation {
+  /** The aim this one was rewritten from. */
+  from_frame_id: string;
+  original_study_type: StudyType;
+  original_sub_question: string;
+  /** Every rule applied, in order (a rewritten aim of another excluded kind is rewritten again). */
+  rules: ReformulationRuleId[];
+  /** What the aim was changed to, in plain words. */
+  label: LocalizedText;
+  /** What the rewritten aim cannot show. */
+  note: LocalizedText;
+}
+
+/** What an aim of an excluded kind was rewritten into: new aims, or an aim the question already asks (`existing`). */
+export interface FrameRewrites {
+  rewrites: Array<{ frame_id: string; label: LocalizedText; existing: boolean }>;
+  /** Rewrites not added because the question reached the limit of rewritten aims. */
+  left_out: number;
+}
 
 export interface StudyFrame {
   frame_id: string;
@@ -74,6 +116,12 @@ export interface StudyFrame {
   time_window?: string;
   /** The window after time zero in which predictors or exposures are read, when the question states it ("first 6 hours of vital signs"); 24 hours otherwise. */
   exposure_window_hours?: number;
+  /** The aim is restricted to this level of a variable (a subgroup analysed on its own). */
+  subgroup?: FrameSubgroup;
+  /** Set on an aim the pipeline wrote automatically from an aim of a kind the release does not analyse. */
+  reformulation?: FrameReformulation;
+  /** Set on an aim of a kind the release does not analyse once it has been rewritten (an empty list: no rule applied). */
+  reformulated_into?: FrameRewrites;
   assumptions: string[];
   ambiguities: FrameAmbiguity[];
   status: "ready" | "needs_clarification";

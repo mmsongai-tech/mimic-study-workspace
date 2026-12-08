@@ -1,4 +1,5 @@
 import { stat } from "node:fs/promises";
+import { checkArchiveData, type BuildUse, type DataCheckReport } from "../clinical-data/index.js";
 
 /** A start-up message for the terminal, Chinese first. */
 export interface StartupMessage { zh: string; en: string }
@@ -19,9 +20,9 @@ export const GUIDE_STEPS = {
 } as const satisfies Record<string, StartupMessage>;
 
 /**
- * Why the MIMIC-IV archive path cannot be used, or undefined when it names a file. The archive must stay one unmodified
- * zip (it is read with `unzip`); a folder usually means the browser unzipped the download. `step` is the guide step whose whole
- * command the "not set" message tells the user to copy.
+ * Why the MIMIC-IV archive path cannot be used, or undefined when it names a file. The archive must stay one zip (it is read
+ * with `unzip`); a folder usually means the browser unzipped the download. `step` is the guide step whose whole command the
+ * "not set" message tells the user to copy. What is inside the zip is checked next by archiveDataCheck.
  */
 export const archiveProblem = async (path: string | undefined, step: keyof typeof GUIDE_STEPS = "start"): Promise<StartupProblem | undefined> => {
   if (!path) return {
@@ -39,6 +40,24 @@ export const archiveProblem = async (path: string | undefined, step: keyof typeo
   };
   return undefined;
 };
+
+/**
+ * The data check of a file archiveProblem accepted (clinical-data's checkArchiveData: tables, columns, layout, version and the
+ * derived layer), with this module's guide step names. scripts/setup-new-machine.sh and scripts/start-workspace.sh run the same
+ * check through backend/src/entrypoints/data-check.ts, so the words are the same everywhere. `builds`: the install builds that will
+ * run (setup passes them), so a table only those builds read is needed.
+ */
+export const archiveDataCheck = (archive: string, step: keyof typeof GUIDE_STEPS = "start", builds: readonly BuildUse[] = [], expectedDiagnosisFingerprint?: string): Promise<DataCheckReport> =>
+  checkArchiveData(archive, { step: step === "install" ? "install" : "start", install_step: GUIDE_STEPS.install, builds, ...(expectedDiagnosisFingerprint ? { expected_diagnosis_fingerprint: expectedDiagnosisFingerprint } : {}) });
+
+/**
+ * The data check's findings for the terminal, as scripts/start-workspace.sh prints them: a blank line, then "[停止] …" and
+ * "[Stopped] …" for each problem that stops the start and "[注意] …" and "[Note] …" for each warning, then a blank line.
+ * Empty when there is nothing to say.
+ */
+export const dataCheckText = (report: DataCheckReport): string => report.findings.length
+  ? `\n${report.findings.map(({ level, zh, en }) => level === "block" ? `[停止] ${zh}\n[Stopped] ${en}\n` : `[注意] ${zh}\n[Note] ${en}\n`).join("")}\n`
+  : "";
 
 /**
  * Printed instead of a Node stack when the workspace port is taken (EADDRINUSE). Testers cannot change the port: the guides and

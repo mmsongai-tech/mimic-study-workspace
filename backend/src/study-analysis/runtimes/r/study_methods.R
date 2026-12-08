@@ -5,7 +5,8 @@
 # covariate, modifier, mediator and predictor columns are named in the config.
 # Output: <output_dir>/result.json and PNG figures. Only aggregate results are written.
 
-METHOD_LIBRARY_VERSION <- "1.3.0"
+# 1.5.0 (2026-11-26): treatment.iptw and survival.cox_iptw fall back to overlap weights when IPTW leaves max SMD > 0.1.
+METHOD_LIBRARY_VERSION <- "1.5.0"
 
 suppressPackageStartupMessages({
   library(jsonlite)
@@ -24,6 +25,15 @@ set.seed(cfg$seed %||% 20260924)
 alpha <- cfg$alpha %||% 0.05
 z <- qnorm(1 - alpha / 2)
 small_cell <- cfg$small_cell_threshold %||% 10
+# The small-count rule (backend/src/small-counts, which hands this library its threshold): a number of patients, rows, events or
+# pairs from 1 to small_cell - 1 is written as "<10"; 0 stays 0 and larger counts are written exactly ("1,234"). Every count in a
+# label, warning, figure title or table cell goes through count_text; result.json keeps exact counts only in n_input, n_analysed
+# and the count diagnostics, which the reports render under the same rule.
+count_text <- function(n) {
+  if (length(n) != 1 || is.na(n)) return("-")
+  if (n > 0 && n < small_cell) return(paste0("<", small_cell))
+  format(round(n), big.mark = ",", scientific = FALSE, trim = TRUE)
+}
 
 result <- list(
   method_id = cfg$method_id, method_library_version = METHOD_LIBRARY_VERSION, status = "completed",
@@ -95,13 +105,12 @@ if (length(constant)) { warn(paste0("Constant covariates were dropped: ", paste(
 model_columns <- if (describing) character() else intersect(unique(c("exposure", if (outcome_type == "time_to_event") c("time", "event") else "outcome", covariates, modifier, mediator, predictors)), names(d))
 d_all <- d  # rows before the complete-case restriction, kept for the missing-data comparison of prediction models
 complete <- if (length(model_columns)) complete.cases(d[, model_columns, drop = FALSE]) else rep(TRUE, nrow(d))
-if (sum(!complete) > 0) warn(sprintf("%d of %d rows with missing model variables were excluded (complete-case analysis).", sum(!complete), nrow(d)))
+if (sum(!complete) > 0) warn(sprintf("%s of %s rows with missing model variables were excluded (complete-case analysis).", count_text(sum(!complete)), count_text(nrow(d))))
 d <- d[complete, , drop = FALSE]
 result$n_analysed <- nrow(d)
 if (nrow(d) < 20) stop("Fewer than 20 complete analysis rows.")
 
 exposure_binary <- "exposure" %in% names(d) && is.numeric(d$exposure) && all(d$exposure %in% c(0, 1))
-suppress <- function(n) if (!is.na(n) && n > 0 && n < small_cell) paste0("<", small_cell) else as.character(n)
 rhs <- function(terms) if (length(terms)) paste(terms, collapse = " + ") else "1"
 
 # ---------- descriptive tables ----------
@@ -119,9 +128,9 @@ smd <- function(x, g, w = NULL) {
 describe <- function(x, rows) {
   x <- x[rows]
   if (is.factor(x)) {
-    return(paste(vapply(levels(x), function(level) { n <- sum(x == level); sprintf("%s: %s (%.1f%%)", level, suppress(n), 100 * n / length(x)) }, character(1)), collapse = "; "))
+    return(paste(vapply(levels(x), function(level) { n <- sum(x == level); sprintf("%s: %s (%.1f%%)", level, count_text(n), 100 * n / length(x)) }, character(1)), collapse = "; "))
   }
-  if (all(x %in% c(0, 1))) { n <- sum(x == 1); return(sprintf("%s (%.1f%%)", suppress(n), 100 * n / length(x))) }
+  if (all(x %in% c(0, 1))) { n <- sum(x == 1); return(sprintf("%s (%.1f%%)", count_text(n), 100 * n / length(x))) }
   q <- quantile(x, c(0.25, 0.5, 0.75))
   sprintf("%.2f (%.2f); %.2f [%.2f, %.2f]", mean(x), sd(x), q[2], q[1], q[3])
 }
@@ -132,7 +141,7 @@ group_of <- if (describing && "exposure" %in% names(d)) {
   x <- d$exposure
   if (is.numeric(x) && length(na.omit(x)) && all(na.omit(x) %in% c(0, 1))) ifelse(is.na(x), NA_character_, ifelse(x == 1, "yes", "no")) else ifelse(is.na(x), NA_character_, as.character(x))
 } else NULL
-group_levels <- if (is.null(group_of)) character() else { present <- unique(na.omit(group_of)); if (all(present %in% c("yes", "no"))) intersect(c("yes", "no"), present) else sort(present) }
+group_levels <- if (is.null(group_of)) character() else { present <- unique(na.omit(group_of)); if (all(present %in% c("yes", "no"))) intersect(c("yes", "no"), present) else { order <- unlist(cfg$group_order); if (length(order) && all(present %in% order)) order[order %in% present] else sort(present) } }
 group_key <- function(level) if (all(group_levels %in% c("yes", "no"))) (if (level == "yes") "exposed" else "unexposed") else paste0(label_of("exposure"), " = ", level)
 in_group <- function(level) !is.na(group_of) & group_of == level
 describe_available <- function(x) {
@@ -140,9 +149,9 @@ describe_available <- function(x) {
   if (!length(x)) return("-")
   if (is.factor(x)) {
     x <- droplevels(x)
-    return(paste(vapply(levels(x), function(level) { n <- sum(x == level); sprintf("%s: %s (%.1f%%)", level, suppress(n), 100 * n / length(x)) }, character(1)), collapse = "; "))
+    return(paste(vapply(levels(x), function(level) { n <- sum(x == level); sprintf("%s: %s (%.1f%%)", level, count_text(n), 100 * n / length(x)) }, character(1)), collapse = "; "))
   }
-  if (all(x %in% c(0, 1))) { n <- sum(x == 1); return(sprintf("%s (%.1f%%)", suppress(n), 100 * n / length(x))) }
+  if (all(x %in% c(0, 1))) { n <- sum(x == 1); return(sprintf("%s (%.1f%%)", count_text(n), 100 * n / length(x))) }
   q <- quantile(x, c(0.25, 0.5, 0.75))
   sprintf("%.2f (%.2f); %.2f [%.2f, %.2f]", mean(x), if (length(x) > 1) sd(x) else 0, q[2], q[1], q[3])
 }
@@ -152,12 +161,12 @@ table_one_described <- function() {
     x <- d[[column]]
     row <- list(variable = label_of(column), overall = describe_available(x))
     for (level in group_levels) row[[group_key(level)]] <- describe_available(x[in_group(level)])
-    row$missing <- suppress(sum(is.na(x)))
+    row$missing <- count_text(sum(is.na(x)))
     row
   })
-  header <- list(variable = "N", overall = as.character(nrow(d)))
-  for (level in group_levels) header[[group_key(level)]] <- suppress(sum(in_group(level)))
-  header$missing <- if (is.null(group_of)) "-" else suppress(sum(is.na(group_of)))
+  header <- list(variable = "N", overall = count_text(nrow(d)))
+  for (level in group_levels) header[[group_key(level)]] <- count_text(sum(in_group(level)))
+  header$missing <- if (is.null(group_of)) "-" else count_text(sum(is.na(group_of)))
   result$tables$table1 <<- c(list(header), rows)
 }
 # A proportion with its exact (Clopper-Pearson) interval, or a mean with its t interval, among the rows where the value is recorded.
@@ -199,22 +208,30 @@ table_one <- function() {
     }
     row
   })
-  header <- list(variable = "N", overall = as.character(nrow(d)))
-  if (exposure_binary) { header$exposed <- suppress(sum(d$exposure == 1)); header$unexposed <- suppress(sum(d$exposure == 0)); header$smd <- NA }
+  header <- list(variable = "N", overall = count_text(nrow(d)))
+  if (exposure_binary) { header$exposed <- count_text(sum(d$exposure == 1)); header$unexposed <- count_text(sum(d$exposure == 0)); header$smd <- NA }
   result$tables$table1 <<- c(list(header), rows)
 }
 
 # ---------- regression helpers ----------
 outcome_family <- function() switch(outcome_type, binary = binomial(), count = poisson(), gaussian())
 effect_measure <- function() switch(outcome_type, binary = "odds_ratio", count = "rate_ratio", continuous = "mean_difference", "mean_difference")
+# Every model estimate the method reported, in order, with whether it is an odds ratio of the exposure from a logistic fit and, for
+# such an estimate, the fit itself. The sparse-data (Firth) check reads it: Firth's estimate is the remedy for that one kind of
+# estimate, and it refits that estimate's own model (the same patients, adjustment and weights). A term that could not be estimated
+# reports nothing and is not recorded: no estimate is no headline, and not a diverged one.
+model_terms <- list()
+is_logistic_fit <- function(fit) inherits(fit, "glm") && identical(fit$family$family, "binomial") && identical(fit$family$link, "logit")
 report_term <- function(fit, term, label = term, vcov_matrix = NULL, measure = effect_measure()) {
   co <- coef(fit)
+  logistic <- term == "exposure" && measure == "odds_ratio" && is_logistic_fit(fit)
+  note <- function(estimate, low, high) model_terms[[length(model_terms) + 1]] <<- list(label = label, logistic = logistic, estimate = estimate, ci_low = low, ci_high = high, fit = if (logistic) fit else NULL)
   if (!(term %in% names(co)) || is.na(co[[term]])) { warn(paste0("The term ", term, " could not be estimated.")); return(invisible(NULL)) }
   v <- if (is.null(vcov_matrix)) vcov(fit) else vcov_matrix
   se <- sqrt(v[term, term]); est <- co[[term]]
   p <- 2 * pnorm(-abs(est / se))
-  if (measure %in% c("odds_ratio", "rate_ratio", "risk_ratio", "hazard_ratio")) add_estimate(term, measure, exp(est), exp(est - z * se), exp(est + z * se), p, label)
-  else add_estimate(term, measure, est, est - z * se, est + z * se, p, label)
+  if (measure %in% c("odds_ratio", "rate_ratio", "risk_ratio", "hazard_ratio")) { add_estimate(term, measure, exp(est), exp(est - z * se), exp(est + z * se), p, label); note(exp(est), exp(est - z * se), exp(est + z * se)) }
+  else { add_estimate(term, measure, est, est - z * se, est + z * se, p, label); note(est, est - z * se, est + z * se) }
   # The coefficient and its standard error on the model scale, for a test that compares reported estimates.
   invisible(list(estimate = unname(est), se = unname(se)))
 }
@@ -263,9 +280,17 @@ propensity <- function(data = d) {
   if (!length(covariates)) stop("Propensity methods need at least one adjustment covariate.")
   fit <- glm(as.formula(paste("exposure ~", rhs(covariates))), data = data, family = binomial())
   ps <- pmin(pmax(fitted(fit), 1e-6), 1 - 1e-6)
-  result$diagnostics$ps_range_exposed <<- round(range(ps[data$exposure == 1]), 4)
-  result$diagnostics$ps_range_unexposed <<- round(range(ps[data$exposure == 0]), 4)
+  result$diagnostics$ps_spread_exposed <<- ps_spread(ps[data$exposure == 1])
+  result$diagnostics$ps_spread_unexposed <<- ps_spread(ps[data$exposure == 0])
   ps
+}
+# The spread of a group's propensity scores without any single patient's score: the minimum and maximum are one patient each and
+# are not kept. Reported are the 1st and 99th percentiles, moved inward so that at least small_cell patients lie beyond each (a
+# group of 200 gets its 5th and 95th); a group too small for that gets none (NULL drops the entry).
+ps_spread <- function(x) {
+  p <- max(0.01, small_cell / length(x))
+  if (p >= 0.5) return(NULL)
+  list(percentiles = round(100 * c(p, 1 - p), 1), values = round(unname(quantile(x, c(p, 1 - p))), 4))
 }
 balance <- function(weights, file, title) {
   rows <- lapply(covariates, function(column) list(variable = label_of(column), smd_before = round(smd(d[[column]], d$exposure), 3), smd_after = round(smd(d[[column]], d$exposure, weights), 3)))
@@ -395,10 +420,32 @@ run_quartiles <- function() {
   result$diagnostics$p_trend <<- summary(trend)$coefficients["exposure_trend", 4]
   forest_plot("quartiles.png", "Exposure quartiles (reference Q1)", result$estimates)
 }
-run_iptw <- function() {
+# Propensity weights whose groups are balanced. IPTW is used when it balances every adjustment variable (max SMD <= 0.1); when it
+# does not, overlap weights (Li, Morgan and Zaslavsky 2018: exposed 1 - ps, unexposed ps) are used instead. With the main-effects
+# logistic propensity model they balance the mean of every adjustment variable exactly. They estimate the effect among patients who
+# could plausibly receive either treatment (the overlap population) rather than the whole cohort, which the warning says; the IPTW
+# estimate is kept as a sensitivity row.
+balanced_weights <- function() {
   w <- iptw(); balance(w, "balance.png", "Covariate balance before and after weighting")
+  iptw_smd <- result$diagnostics$max_smd_after
+  if (is.null(iptw_smd) || !is.finite(iptw_smd) || iptw_smd <= 0.1) { result$diagnostics$weighting <<- "iptw"; return(list(w = w, kind = "IPTW")) }
+  ps <- propensity()
+  overlap <- ifelse(d$exposure == 1, 1 - ps, ps)
+  result$warnings <<- Filter(function(text) !grepl("^Residual imbalance after adjustment", text), result$warnings)
+  balance(overlap, "balance.png", "Covariate balance before and after overlap weighting")
+  result$diagnostics$weighting <<- "overlap"; result$diagnostics$max_smd_after_iptw <<- iptw_smd
+  result$diagnostics$effective_sample_size <<- round(sum(overlap)^2 / sum(overlap^2), 1)
+  warn(sprintf("Inverse probability weights left the groups unbalanced (maximum SMD %.2f), so overlap weights were used: the estimate is for patients who could plausibly receive either treatment, not the whole cohort. The IPTW estimate is shown as a sensitivity analysis.", iptw_smd))
+  list(w = overlap, kind = "overlap weights", iptw = w)
+}
+run_iptw <- function() {
+  chosen <- balanced_weights(); w <- chosen$w
   fit <- suppressWarnings(glm(outcome ~ exposure, data = d, family = outcome_family(), weights = w))
-  report_term(fit, "exposure", paste0(label_of("exposure"), " (IPTW)"), robust_vcov(fit))
+  report_term(fit, "exposure", paste0(label_of("exposure"), " (", chosen$kind, ")"), robust_vcov(fit))
+  if (!is.null(chosen$iptw)) {
+    iptw_fit <- suppressWarnings(glm(outcome ~ exposure, data = d, family = outcome_family(), weights = chosen$iptw))
+    report_term(iptw_fit, "exposure", paste0(label_of("exposure"), " (IPTW, sensitivity)"), robust_vcov(iptw_fit))
+  }
   truncated <- iptw_sensitivity(0.05)
   forest_plot("estimates.png", paste0("Effect of ", label_of("exposure")), Filter(function(row) row$measure == effect_measure(), result$estimates))
   risk_difference(w)
@@ -439,7 +486,7 @@ km_plot <- function(weights = NULL) {
   legend("bottomleft", c("Unexposed", "Exposed"), col = c("steelblue", "firebrick"), lwd = 2, bty = "n")
   dev.off(); add_figure("kaplan_meier.png", "Kaplan-Meier survival by exposure", "kaplan_meier")
   times <- pretty(c(0, max(d$time)), n = 5); s <- summary(fit, times = times, extend = TRUE)
-  result$tables$number_at_risk <<- lapply(seq_along(s$time), function(i) list(time = s$time[i], group = as.character(s$strata[i]), at_risk = suppress(round(s$n.risk[i])), survival = round(s$surv[i], 4)))
+  result$tables$number_at_risk <<- lapply(seq_along(s$time), function(i) list(time = s$time[i], group = as.character(s$strata[i]), at_risk = count_text(round(s$n.risk[i])), survival = round(s$surv[i], 4)))
 }
 run_km_logrank <- function() {
   if (!exposure_binary) stop("Log-rank comparison needs a binary exposure.")
@@ -454,17 +501,101 @@ run_km_logrank <- function() {
 }
 # The outcome in each group: event rate with an exact binomial CI, or the mean with a t CI.
 group_summaries <- function() {
-  for (level in sort(unique(as.character(d$exposure)))) {
+  for (level in ordered_levels(unique(as.character(d$exposure)))) {
     values <- d$outcome[as.character(d$exposure) == level]
     if (outcome_type == "binary") {
       events <- sum(as.logical(values)); n <- length(values)
       ci <- stats::binom.test(events, n)$conf.int
-      add_estimate(paste0("group:", level), "proportion", events / n, ci[1], ci[2], NA, paste0(level, " (n=", n, ")"))
+      add_estimate(paste0("group:", level), "proportion", events / n, ci[1], ci[2], NA, paste0(group_level_name(level), " (n=", count_text(n), ")"))
     } else if (length(values) >= 2) {
       ci <- stats::t.test(values)$conf.int
-      add_estimate(paste0("group:", level), "mean", mean(values), ci[1], ci[2], NA, paste0(level, " (n=", length(values), ")"))
+      add_estimate(paste0("group:", level), "mean", mean(values), ci[1], ci[2], NA, paste0(group_level_name(level), " (n=", count_text(length(values)), ")"))
     }
   }
+}
+# The outcome in each group as a report table and a figure, so a comparison can be reported without recomputing anything: a yes/no
+# outcome as events and percent with its 95% interval (bars), a measured one as mean with its interval and median [IQR] (box plots;
+# lengths of stay and other skewed values are read from the median). Group names are as the comparison labels them.
+# The researcher's own group order when the levels are exactly the groups they wrote; otherwise sorted.
+ordered_levels <- function(levels) {
+  order <- unlist(cfg$group_order)
+  if (length(order) && all(levels %in% order)) order[order %in% levels] else sort(levels)
+}
+group_level_name <- function(level) {
+  named <- cfg$group_labels
+  if (exposure_binary && level %in% c("0", "1") && !is.null(named)) return(if (level == "1") named$exposed else named$unexposed)
+  if (exposure_binary && level %in% c("0", "1")) return(if (level == "1") label_of("exposure") else paste0("no ", label_of("exposure")))
+  level
+}
+group_outcomes <- function() {
+  levels <- ordered_levels(unique(as.character(d$exposure))); rows <- list()
+  for (level in levels) {
+    values <- d$outcome[as.character(d$exposure) == level]; values <- values[!is.na(values)]; n <- length(values)
+    if (!n) next
+    if (outcome_type == "binary") {
+      events <- sum(as.logical(values)); ci <- stats::binom.test(events, n)$conf.int
+      rows[[length(rows) + 1]] <- list(group = group_level_name(level), n = count_text(n), events = count_text(events),
+        percent = sprintf("%.1f%% (%.1f-%.1f)", 100 * events / n, 100 * ci[1], 100 * ci[2]))
+    } else {
+      ci <- if (n >= 2 && sd(values) > 0) stats::t.test(values)$conf.int else c(mean(values), mean(values)); q <- stats::quantile(values, c(0.25, 0.5, 0.75), names = FALSE)
+      rows[[length(rows) + 1]] <- list(group = group_level_name(level), n = count_text(n),
+        mean = sprintf("%.2f (%.2f-%.2f)", mean(values), ci[1], ci[2]), median = sprintf("%.2f [%.2f-%.2f]", q[2], q[1], q[3]))
+    }
+  }
+  result$tables$group_outcomes <<- rows
+  group_outcome_figure()
+}
+group_outcome_figure <- function() {
+  levels <- ordered_levels(unique(as.character(d$exposure))); names <- vapply(levels, group_level_name, character(1))
+  if (length(levels) < 2) return(invisible(NULL))
+  title <- paste0(label_of("outcome"), " by ", label_of("exposure"))
+  png_open("group_outcomes.png", width = max(1200, 260 * length(levels) + 500))
+  par(mar = c(6, 5, 3, 1.5))
+  if (outcome_type == "binary") {
+    stats_by <- lapply(levels, function(level) { v <- d$outcome[as.character(d$exposure) == level]; v <- v[!is.na(v)]; k <- sum(as.logical(v)); ci <- stats::binom.test(k, length(v))$conf.int; c(100 * k / length(v), 100 * ci) })
+    p <- vapply(stats_by, `[`, numeric(1), 1); lo <- vapply(stats_by, `[`, numeric(1), 2); hi <- vapply(stats_by, `[`, numeric(1), 3)
+    x <- barplot(p, names.arg = names, ylim = c(0, min(100, max(hi) * 1.25 + 1)), ylab = paste0(label_of("outcome"), " (%)"), main = title, col = "#9ecae1", border = NA, las = if (length(levels) > 3) 2 else 1, cex.names = 0.85)
+    arrows(x, lo, x, hi, angle = 90, code = 3, length = 0.05)
+    text(x, hi, sprintf("%.1f%%", p), pos = 3, cex = 0.8)
+  } else {
+    boxplot(outcome ~ factor(as.character(exposure), levels = levels), data = d, names = names, outline = FALSE, ylab = label_of("outcome"), xlab = "", main = title, col = "#c6dbef", las = if (length(levels) > 3) 2 else 1, cex.axis = 0.85)
+    points(seq_along(levels), vapply(levels, function(level) mean(d$outcome[as.character(d$exposure) == level], na.rm = TRUE), numeric(1)), pch = 18, cex = 1.4, col = "#08519c")
+    mtext("Box: median and IQR; whiskers 1.5 IQR (values beyond not drawn); diamond: mean", side = 1, line = 4.5, cex = 0.7)
+  }
+  dev.off(); add_figure("group_outcomes.png", title, "group_outcomes")
+}
+# A description drawn by characteristic: each one's share (yes/no or each category) or distribution (box plot) overall or in each
+# group. At most nine characteristics are drawn; the table lists every one.
+description_figure <- function() {
+  columns <- head(characteristics, 9)
+  if (!length(columns)) return(invisible(NULL))
+  grouped <- length(group_levels) >= 2
+  panels <- length(columns); ncol <- min(3, panels); nrow <- ceiling(panels / ncol)
+  png_open("description.png", width = 600 * ncol + 200, height = 520 * nrow + 120)
+  par(mfrow = c(nrow, ncol), mar = c(5, 4.5, 3, 1), oma = c(0, 0, 2, 0))
+  for (column in columns) {
+    x <- d[[column]]; rows <- !is.na(x) & (if (grouped) !is.na(group_of) else TRUE)
+    if (!any(rows)) { plot.new(); title(main = label_of(column)); next }
+    g <- if (grouped) factor(group_of[rows], levels = group_levels) else factor(rep("All", sum(rows)))
+    v <- x[rows]
+    axis_name <- if (grouped) label_of("exposure") else ""
+    if (all(v %in% c(0, 1))) {
+      # A yes/no characteristic: the share with it in each group, with its 95% interval.
+      k <- tapply(v, g, sum); n <- tapply(v, g, length); p <- 100 * k / n
+      ci <- vapply(seq_along(k), function(i) if (is.na(n[i]) || n[i] == 0) c(NA, NA) else 100 * stats::binom.test(k[i], n[i])$conf.int, numeric(2))
+      x <- barplot(p, ylim = c(0, min(100, max(ci[2, ], na.rm = TRUE) * 1.25 + 1)), ylab = "%", xlab = axis_name, main = label_of(column), col = "#9ecae1", border = NA, cex.names = 0.8)
+      arrows(x, ci[1, ], x, ci[2, ], angle = 90, code = 3, length = 0.04); text(x, ci[2, ], sprintf("%.1f%%", p), pos = 3, cex = 0.75)
+    } else if (is.factor(v) || is.character(v)) {
+      v <- droplevels(factor(v)); share <- 100 * prop.table(table(v, g), 2)
+      palette <- rep(c("#08519c", "#6baed6", "#fd8d3c", "#74c476", "#9e9ac8", "#969696"), length.out = nlevels(v))
+      barplot(share, beside = TRUE, legend.text = nlevels(v) <= 6, args.legend = list(cex = 0.7, bty = "n"), ylab = "%", xlab = axis_name, main = label_of(column), col = palette, border = NA, cex.names = 0.8, ylim = c(0, 110))
+    } else {
+      boxplot(v ~ g, outline = FALSE, main = label_of(column), ylab = "", xlab = axis_name, col = "#c6dbef", cex.axis = 0.8)
+      points(seq_along(levels(g)), tapply(v, g, mean), pch = 18, col = "#08519c")
+    }
+  }
+  mtext(if (grouped) paste0("By ", label_of("exposure")) else "All patients", outer = TRUE, cex = 0.9)
+  dev.off(); add_figure("description.png", if (grouped) paste0("Characteristics by ", label_of("exposure")) else "Characteristics", "description")
 }
 run_group_test <- function() {
   if (outcome_type == "binary") {
@@ -483,8 +614,10 @@ run_group_test <- function() {
       normal <- all(vapply(groups, function(g) length(g) >= 30 || (length(g) >= 3 && shapiro.test(g)$p.value > 0.05), logical(1)))
       test <- if (normal) t.test(groups[[2]], groups[[1]]) else wilcox.test(groups[[2]], groups[[1]], conf.int = TRUE)
       add_estimate("exposure", if (normal) "mean_difference" else "location_shift", unname(test$estimate[1] - if (normal) test$estimate[2] else 0), test$conf.int[1], test$conf.int[2], test$p.value, test$method)
+      group_summaries()  # each group's own mean, not only their difference
     }
   }
+  tryCatch(group_outcomes(), error = function(e) { if (!is.null(dev.list())) dev.off(); warn(paste0("The table and figure of the outcome by group could not be made: ", conditionMessage(e))) })
 }
 run_interaction <- function(weighted = FALSE) {
   if (is.null(modifier)) stop("Effect modification needs a modifier column.")
@@ -520,6 +653,10 @@ run_stratified <- function(weighted = FALSE) {
     rows <- strata[[name]]
     if (sum(rows) < 20) { warn(sprintf("Stratum %s = %s has fewer than 20 rows and was not estimated.", label_of(modifier), name)); next }
     sub <- d[rows, , drop = FALSE]
+    # A level in which nobody (or everybody) is exposed has no comparison to estimate. That is not a diverged estimate, so it is
+    # said as it is and the level is left out, as a level with too few rows is.
+    absent <- if (exposure_binary) c(exposed = 1, unexposed = 0)[!(c(1, 0) %in% sub$exposure)] else numeric()
+    if (length(absent)) { warn(sprintf("Stratum %s = %s has no %s patients, so the effect there cannot be estimated.", label_of(modifier), name, names(absent)[1])); next }
     keep <- others[vapply(others, function(column) length(unique(sub[[column]])) > 1, logical(1))]
     weights_sub <- NULL
     if (weighted && exposure_binary && length(keep)) {
@@ -637,7 +774,7 @@ missing_data_comparison <- function(terms_for_cv, complete_case_probability, hol
     fit <- glm(as.formula(paste("outcome ~", rhs(intersect(terms_for_cv, names(full))))), data = full[!test, , drop = FALSE], family = binomial())
     probability <- predict(fit, newdata = full[test, , drop = FALSE], type = "response")
     roc <- pROC::roc(full$outcome[test], probability, quiet = TRUE); ci <- pROC::ci.auc(roc)
-    add_estimate("auc_imputed", "auc", as.numeric(pROC::auc(roc)), ci[1], ci[3], NA, sprintf("AUC with missing predictors imputed (%s patients with the outcome%s, held-out third)", format(nrow(wide), big.mark = ","), if (sampled) ", a random sample" else ""))
+    add_estimate("auc_imputed", "auc", as.numeric(pROC::auc(roc)), ci[1], ci[3], NA, sprintf("AUC with missing predictors imputed (%s patients with the outcome%s, held-out third)", count_text(nrow(wide)), if (sampled) ", a random sample" else ""))
     # The same patients scored by the background characteristics alone: the imputed set includes patients who were never
     # measured, so a high AUC there can come from who was measured rather than from the predictors.
     background <- setdiff(covariates, predictors)
@@ -696,11 +833,14 @@ run_descriptive <- function(method) {
     for (level in group_levels) describe_estimate(column, in_group(level), level)
     if (method == "stratified" && length(group_levels) >= 2) describe_test(column)
   }
+  tryCatch(description_figure(), error = function(e) { if (!is.null(dev.list())) dev.off(); warn(paste0("The figure of the characteristics could not be drawn: ", conditionMessage(e))) })
 }
 
 # E-value (VanderWeele and Ding 2017): how strong an unmeasured confounder would have to be, on the risk-ratio scale, to
 # explain the estimate away. Ratios are used as they are (an odds ratio of a common outcome is first taken to its square
-# root); a mean difference is converted through the outcome's standard deviation.
+# root); a mean difference is converted through the outcome's standard deviation. Each row names the estimate it describes by
+# its term, label and measure, so the report quotes the headline estimate's own E-value and never another estimate's. An estimate
+# without a finite interval, or a ratio that diverged (diverged_ratio), is no estimate to explain away, so it gets no E-value.
 e_value_of <- function(rr) { rr <- max(rr, 1 / rr); rr + sqrt(rr * (rr - 1)) }
 add_sensitivity <- function() {
   ratio_measures <- c("odds_ratio", "rate_ratio", "risk_ratio", "hazard_ratio")
@@ -708,8 +848,9 @@ add_sensitivity <- function() {
   prevalence <- if (outcome_type == "binary") mean(d$outcome, na.rm = TRUE) else NA
   spread <- if (outcome_type != "binary") sd(d$outcome, na.rm = TRUE) else NA
   for (e in result$estimates) {
-    if (grepl("sensitivity", e$label, fixed = TRUE) || is.null(e$estimate) || is.na(e$estimate)) next
+    if (grepl("sensitivity", e$label, fixed = TRUE) || is.null(e$estimate) || is.na(e$estimate) || !is.finite(e$estimate)) next
     if (!(e$measure %in% ratio_measures || e$measure == "mean_difference")) next
+    if (!finite_interval(e) || (e$measure %in% ratio_measures && diverged_ratio(e))) next
     to_rr <- function(value) {
       if (e$measure == "mean_difference") return(exp(0.91 * value / spread))
       if (e$measure == "odds_ratio" && !is.na(prevalence) && prevalence > 0.1) return(sqrt(value))
@@ -723,42 +864,87 @@ add_sensitivity <- function() {
     null_value <- 1
     crosses <- !is.na(low) && !is.na(high) && low <= null_value && high >= null_value
     closest <- if (is.na(low) || is.na(high)) NA else if (point >= 1) low else high
-    rows[[length(rows) + 1]] <- list(estimate = e$label, e_value = round(e_value_of(point), 2), e_value_ci = if (crosses) 1 else if (is.na(closest)) NA else round(e_value_of(closest), 2))
+    rows[[length(rows) + 1]] <- list(estimate = e$label, term = e$term, measure = e$measure, e_value = round(e_value_of(point), 2), e_value_ci = if (crosses) 1 else if (is.na(closest)) NA else round(e_value_of(closest), 2))
   }
   if (length(rows)) result$tables$sensitivity <<- rows
 }
 
 # Firth's penalised-likelihood logistic regression (Jeffreys prior), written out so no further package is needed. When an
 # exposed or unexposed group has few or no events, maximum likelihood diverges (odds ratios of 1e-5 or 1e+50); the
-# penalised estimate stays finite and is the standard remedy for sparse data.
-firth_logit <- function(formula, data, max_iter = 100) {
-  x <- model.matrix(formula, data); y <- data$outcome
-  beta <- rep(0, ncol(x)); beta[1] <- qlogis((sum(y) + 0.5) / (length(y) + 1))
+# penalised estimate stays finite and is the standard remedy for sparse data. It takes the design matrix, outcome and prior
+# weights of a fitted model, so it refits exactly that model: the same patients (a subgroup, a matched cohort), the same
+# adjustment, and the same propensity weights (the penalty is that of the weighted information, as in logistf with weights).
+# The interval is a Wald interval from the penalised information.
+firth_logit <- function(x, y, weights = rep(1, length(y)), max_iter = 100) {
+  beta <- rep(0, ncol(x))
+  intercept <- match("(Intercept)", colnames(x))
+  if (!is.na(intercept)) beta[intercept] <- qlogis((sum(weights * y) + 0.5) / (sum(weights) + 1))
   for (iteration in seq_len(max_iter)) {
-    p <- plogis(drop(x %*% beta)); w <- p * (1 - p)
+    p <- plogis(drop(x %*% beta)); w <- weights * p * (1 - p)
     xw <- x * sqrt(w); information <- crossprod(xw); inverse <- solve(information)
     hat <- rowSums((xw %*% inverse) * xw)
-    score <- crossprod(x, y - p + hat * (0.5 - p))
+    score <- crossprod(x, weights * (y - p) + hat * (0.5 - p))
     step <- drop(inverse %*% score)
     largest <- max(abs(step)); if (largest > 5) step <- step * 5 / largest
     beta <- beta + step
     if (max(abs(step)) < 1e-8) break
   }
-  p <- plogis(drop(x %*% beta)); w <- p * (1 - p)
+  p <- plogis(drop(x %*% beta)); w <- weights * p * (1 - p)
   list(coefficients = setNames(beta, colnames(x)), vcov = solve(crossprod(x * sqrt(w))), converged = max(abs(step)) < 1e-6)
 }
+# The estimate an analysis answers with, by the rule the report, the web page and the multiple-comparison family use (planHeadline
+# in backend/src/question-pipeline/headline.ts): none for a description, a prediction's test-set AUC, otherwise the first estimate
+# that sizes an effect (not a group's proportion or mean, and not a test statistic).
+NOT_PRIMARY_MEASURES <- c("proportion", "mean", "test_statistic", "logrank_chisq")
+headline_estimate <- function() {
+  if (describing) return(NULL)
+  if (startsWith(cfg$method_id %||% "", "prediction.")) return(Find(function(e) identical(e$term, "auc"), result$estimates))
+  primary <- Find(function(e) !(e$measure %in% NOT_PRIMARY_MEASURES), result$estimates)
+  if (!is.null(primary)) primary else if (length(result$estimates)) result$estimates[[1]] else NULL
+}
+# Fewer outcome events than this in the exposed or the unexposed group make a logistic odds ratio unstable.
+SPARSE_EVENTS <- 10
+# An estimate's interval exists and is finite (an upper limit of infinity is written to result.json as null).
+finite_interval <- function(e) !is.null(e$ci_low) && !is.null(e$ci_high) && length(c(e$ci_low, e$ci_high)) == 2 && all(is.finite(c(e$ci_low, e$ci_high)))
+# A ratio that was estimated but diverged: about zero or infinity, or an interval without finite limits or spanning six orders of
+# magnitude. Only an estimated ratio is judged; a term that could not be estimated has no estimate to diverge.
+diverged_ratio <- function(e) {
+  if (is.null(e$estimate) || length(e$estimate) != 1 || is.na(e$estimate)) return(FALSE)
+  !is.finite(e$estimate) || !finite_interval(e) || e$estimate < 0.01 || e$estimate > 100 || e$ci_high / max(e$ci_low, 1e-300) > 1e6
+}
+# A Firth estimate stands beside a logistic odds ratio of the exposure, and only when that odds ratio is what the analysis answers
+# with (its headline, by headline_estimate) and the headline itself is unstable: a group of the patients it was estimated in has
+# fewer than SPARSE_EVENTS outcome events, or it diverged. Another estimate's trouble (a subgroup that is not the headline, a crude
+# estimate beside an adjusted headline) never adds one. A risk ratio, a risk difference, a test, a mediation effect or an AUC has
+# no Firth counterpart, so an analysis that answers with one never gets a Firth odds ratio. The Firth estimate refits the
+# headline's own model (firth_logit), so it estimates the same thing in the same patients, and its label starts with the
+# headline's label, which names those patients (a subgroup, a matched cohort, a weighted cohort). The warning names the trigger.
 add_sparse_data_estimate <- function() {
-  if (outcome_type != "binary" || !("exposure" %in% names(d)) || !exposure_binary) return(invisible(NULL))
-  events <- tapply(d$outcome, d$exposure, sum)
-  if (length(events) < 2) return(invisible(NULL))
-  main <- Filter(function(e) identical(e$measure, "odds_ratio") && !grepl("sensitivity|Firth", e$label), result$estimates)
-  degenerate <- length(main) > 0 && any(vapply(main, function(e) is.null(e$estimate) || is.na(e$estimate) || e$estimate < 0.01 || e$estimate > 100 || is.na(e$ci_low) || is.na(e$ci_high) || e$ci_high / max(e$ci_low, 1e-300) > 1e6, logical(1)))
-  if (!(min(events) < 10 || degenerate || length(main) == 0)) return(invisible(NULL))
-  fit <- firth_logit(as.formula(paste("outcome ~ exposure", if (length(covariates)) paste("+", rhs(covariates)) else "")), d)
+  if (outcome_type != "binary" || !exposure_binary) return(invisible(NULL))
+  headline <- headline_estimate()
+  if (is.null(headline) || !identical(headline$term, "exposure") || !identical(headline$measure, "odds_ratio")) return(invisible(NULL))
+  usual <- Find(function(term) term$logistic && identical(term$label, headline$label), model_terms)
+  if (is.null(usual)) return(invisible(NULL))
+  model <- usual$fit
+  # The headline model's own design (aliased columns, which it could not estimate, left out), outcome and prior weights.
+  x <- model.matrix(model)[, !is.na(coef(model)), drop = FALSE]; y <- model$y; weights <- model$prior.weights
+  exposed <- x[, "exposure"] == 1
+  events <- c(exposed = sum(y[exposed] == 1), unexposed = sum(y[!exposed] == 1))
+  few <- names(events)[events < SPARSE_EVENTS]
+  diverged <- diverged_ratio(usual)
+  if (!length(few) && !diverged) return(invisible(NULL))
+  fit <- firth_logit(x, y, weights)
+  if (!fit$converged || !all(is.finite(fit$coefficients)) || !all(is.finite(fit$vcov))) stop("Firth fitting did not converge to a finite estimate.")
   est <- fit$coefficients[["exposure"]]; se <- sqrt(fit$vcov["exposure", "exposure"])
+  # Counts below the small-cell threshold are shown as "<10", as everywhere else in the output.
   add_estimate("exposure_firth", "odds_ratio", exp(est), exp(est - z * se), exp(est + z * se), 2 * pnorm(-abs(est / se)),
-               sprintf("%s (Firth penalised likelihood, sparse data; %d events exposed / %d unexposed)", label_of("exposure"), events[["1"]], events[["0"]]))
-  warn("A group has few events or the usual estimate diverged, so a Firth penalised-likelihood estimate is added; its interval is a Wald interval and wide.")
+               sprintf("%s (Firth penalised likelihood, sparse data; %s events exposed / %s unexposed)", headline$label, count_text(events[["exposed"]]), count_text(events[["unexposed"]])))
+  reasons <- c(
+    if (length(few) == 2) sprintf("both the exposed and the unexposed group have fewer than %d outcome events", SPARSE_EVENTS)
+    else if (length(few) == 1) sprintf("the %s group has fewer than %d outcome events", few, SPARSE_EVENTS),
+    if (diverged) "the usual odds ratio diverged"
+  )
+  warn(sprintf("A sparse-data (Firth penalised-likelihood) odds ratio is added for %s because %s; it is only a rough guide.", headline$label, paste(reasons, collapse = " and ")))
 }
 
 # ---------- dispatch ----------
@@ -776,7 +962,7 @@ methods <- list(
   "treatment.psm" = function() run_psm(),
   "survival.cox" = function() run_cox(),
   "survival.km_logrank" = function() run_km_logrank(),
-  "survival.cox_iptw" = function() { w <- iptw(); balance(w, "balance.png", "Covariate balance before and after weighting"); run_cox(w, "IPTW") },
+  "survival.cox_iptw" = function() { chosen <- balanced_weights(); run_cox(chosen$w, chosen$kind) },
   "modification.interaction" = function() run_interaction(),
   "modification.stratified" = function() run_stratified(),
   "modification.iptw_interaction" = function() run_interaction(weighted = TRUE),

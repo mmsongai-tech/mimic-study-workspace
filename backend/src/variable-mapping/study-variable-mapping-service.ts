@@ -6,27 +6,76 @@ import type { VariableMappingDiscoveryService } from "./variable-mapping-discove
 import type { VariableMappingLifecycleService } from "./variable-mapping-lifecycle-service.js";
 import type { VariableMappingVerificationService } from "./variable-mapping-verification-service.js";
 import type { MappingEvidenceProfiler } from "./local-archive-mapping-evidence-profiler.js";
-import { applyMappingCandidateReview, mappingCandidateEvidenceDigest, mappingCandidateEvidenceSummary, type MappingCandidateReviewer, type MappingCandidateReviewInput } from "./mapping-candidate-review.js";
+import { applyMappingCandidateReview, isCandidateExecutable, mappingCandidateEvidenceDigest, mappingCandidateEvidenceSummary, type MappingCandidateReviewer, type MappingCandidateReviewInput } from "./mapping-candidate-review.js";
 import { createDerivedVariableCandidates, explicitDerivedVariableRequest, type DerivedVariableRequest } from "./derived-variable-mapping.js";
+import { qualifierGap, type QualifierGap } from "./match-fidelity.js";
 import { projectAnalysisObjective } from "../research-design/index.js";
+import { loweringEffect, parseThreshold, splitQualifiers } from "../study-framing/index.js";
+
+/**
+ * The selected concept does not carry every word the researcher wrote for the variable (match-fidelity qualifierGap). Such a variable
+ * never resolves silently: it needs confirmation, its reason names the words, and this record says what was asked and what would be
+ * analysed. `default_reading` is "broader" when the concept passed every other check, so analysing the broader concept is the reading a
+ * plan takes unless the researcher chooses otherwise; the plan and the report then state it in both languages.
+ */
+export interface StudyQualifierGap extends QualifierGap {
+  /** The researcher's words for the variable, without what the study frame carries separately (aggregation, time, threshold). */
+  written: string;
+  default_reading?: "broader";
+}
 
 export interface StudyVariableMappingReview {
   schema_version: "1.0.0";
   status: "ready" | "needs_confirmation" | "blocked";
-  variables: Array<VariableMappingAssessment & { role: VariableMappingCandidate["role"]; condition_id?: string; semantic_condition?: StudyCondition; objective_id?: string }>;
+  variables: Array<VariableMappingAssessment & { role: VariableMappingCandidate["role"]; condition_id?: string; semantic_condition?: StudyCondition; objective_id?: string; qualifier_gap?: StudyQualifierGap }>;
   summary: { resolved: number; needs_confirmation: number; unmapped: number };
   verification_available: boolean;
 }
 
-type MappingTarget = { term: string; search_term?: string; dictionary_code_hints?: string[]; role: VariableMappingCandidate["role"]; expected_value_type?: VariableMappingRecord["value_type"] | undefined; condition_id?: string; semantic_condition?: StudyCondition; derivation?: DerivedVariableRequest };
+/**
+ * `written`: the researcher's words for a concept leaf, which the fidelity rule judges; `label`: the concept the leaf names (the model's
+ * English label of those words), which a variable's display name may replace in `term`.
+ */
+type MappingTarget = { measured?: true; term: string; search_term?: string; dictionary_code_hints?: string[]; role: VariableMappingCandidate["role"]; expected_value_type?: VariableMappingRecord["value_type"] | undefined; condition_id?: string; semantic_condition?: StudyCondition; derivation?: DerivedVariableRequest; written?: string; label?: string };
 const contextualTerm = (...parts: string[]): string => parts.filter(Boolean).join(". ").slice(0, 120);
+
+/**
+ * What the researcher wrote for a concept or an event: the leaf's source text without the words the study frame carries separately, by
+ * the framing's own rules (a threshold "≥ 2 mmol/L", aggregation and time words "highest … on the first day", a lowering effect read
+ * as its measured quantity). A comparison leaf (age ≥ 65, sex) holds its value apart from its concept, so its words are not judged.
+ */
+const writtenConcept = (leaf: StudyCondition): string | undefined => {
+  if (leaf.kind !== "concept" && leaf.kind !== "event_exists") return undefined;
+  const lowered = loweringEffect(leaf.source_text);
+  if (lowered) return /\p{Script=Han}/u.test(leaf.source_text) ? lowered.zh : lowered.en;
+  return splitQualifiers(parseThreshold(leaf.source_text)?.core ?? leaf.source_text).core;
+};
+const fidelityReason = (written: string, gap: QualifierGap): string =>
+  `“${written}” was matched to “${gap.concept}”, which does not carry: ${gap.uncovered.join(", ")}. The matched concept is broader than, or only a part of, what was asked.`;
+/**
+ * The names a concept is judged by: its labels, synonyms and dictionary entry labels. A mapping a live search built records the phrase
+ * it was searched with as a synonym and in its label ("Diagnosis code set matching “Sodium. urine sodium”"); that record of the request
+ * is not evidence that the codes carry it, so it is left out. Its dictionary entries are the evidence.
+ */
+const conceptNames = (mapping: VariableMappingRecord, searched: string | undefined): string[] => {
+  const all = [mapping.labels.en, ...mapping.synonyms, mapping.labels.zh, ...(mapping.evidence.dictionary_entries ?? []).map(({ label }) => label)].filter((name): name is string => Boolean(name));
+  if (!searched) return all;
+  const key = (text: string): string => text.normalize("NFKC").toLocaleLowerCase().replaceAll(/\s+/gu, " ").trim();
+  const evidence = all.filter((name) => key(name) !== key(searched) && !name.includes(`“${searched}”`));
+  return evidence.length ? evidence : all;
+};
 
 const conditionTargets = (condition: StudyCondition | undefined, role: VariableMappingCandidate["role"]): MappingTarget[] => condition
   ? listStudyConditions(condition).filter(({ kind }) => !["all", "any", "not"].includes(kind)).map((leaf) => {
     const term = "concept" in leaf ? leaf.concept : leaf.source_text;
     // English dictionaries cannot match Chinese source text; an English concept is searched on its own.
     const latinConceptFromHan = /\p{Script=Latin}/u.test(term) && !/\p{Script=Han}/u.test(term) && /\p{Script=Han}/u.test(leaf.source_text);
-    return { term, search_term: latinConceptFromHan ? term : contextualTerm(term, leaf.source_text), role, condition_id: leaf.condition_id, semantic_condition: leaf, ...(leaf.kind === "category_comparison" ? { dictionary_code_hints: leaf.values } : {}) };
+    const written = writtenConcept(leaf);
+    // A cut-off on a value ("乳酸>2", "射血分数<40%") can only be met by a measured quantity: a diagnosis or a drug never stands in
+    // for it, whatever the role (that silently turned "EF < 40%" into "has heart failure"). The measure is searched by its own name: the
+    // source text is the whole population ("乳酸>2 mmol/L的脓毒症"), whose disease would otherwise win the search.
+    const measured = leaf.kind === "numeric_comparison" ? { expected_value_type: "continuous" as const } : {};
+    return { term, label: term, ...measured, ...(written ? { written } : {}), search_term: latinConceptFromHan || leaf.kind === "numeric_comparison" ? term : contextualTerm(term, leaf.source_text), role, condition_id: leaf.condition_id, semantic_condition: leaf, ...(leaf.kind === "category_comparison" ? { dictionary_code_hints: leaf.values } : {}) };
   })
   : [];
 
@@ -59,9 +108,11 @@ const variables = (spec: StudySpec): MappingTarget[] => {
   for (const variable of spec.exposure_or_predictors ?? []) {
     const role = variable.role === "predictor" ? "predictor" : "exposure";
     // A summed amount (a dose) is a continuous measurement, so a drug-class presence mapping cannot stand in for it.
+    // A cut-off on the exposure ("血肌酐>1.5") is met only by a measured value, like a cut-off in a population.
     const expected_value_type = variable.contrast?.kind === "binary_presence" || variable.definition?.kind === "category_comparison" ? "binary" as const
-      : variable.contrast?.kind === "as_recorded" && variable.aggregation === "sum" ? "continuous" as const : undefined;
-    if (variable.definition) targets.push(...namedConditionTargets(variable.name, variable.definition, role).map((target) => enrichVariableTarget(target, variable, expected_value_type))); else targets.push({ term: variable.name, role, expected_value_type });
+      : (variable.contrast?.kind === "as_recorded" && variable.aggregation === "sum") || variable.contrast?.kind === "threshold" || variable.contrast?.kind === "stated_groups" ? "continuous" as const : undefined;
+    const measured = variable.contrast?.kind === "threshold" || variable.contrast?.kind === "stated_groups" ? { measured: true as const } : {};
+    if (variable.definition) targets.push(...namedConditionTargets(variable.name, variable.definition, role).map((target) => ({ ...enrichVariableTarget(target, variable, expected_value_type), ...measured }))); else targets.push({ term: variable.name, role, expected_value_type, ...measured });
   }
   if (spec.outcome?.definition) {
     const outcome = spec.outcome;
@@ -162,15 +213,29 @@ export class StudyVariableMappingService {
       return { schema_version: "1.0.0", status: !variables.length || summary.unmapped ? "blocked" : summary.needs_confirmation ? "needs_confirmation" : "ready", variables, summary, verification_available: verificationAvailable };
     }
     const targets = variables(spec);
-    const results = await Promise.all(targets.map(async ({ term, search_term, dictionary_code_hints, role, expected_value_type, condition_id, semantic_condition, derivation }) => {
+    const results: StudyVariableMappingReview["variables"] = await Promise.all(targets.map(async ({ term, search_term, dictionary_code_hints, role, expected_value_type, condition_id, semantic_condition, derivation, written }) => {
       const search = (requestedTerm: string, live: boolean, allowTermExpansion = true) => this.dependencies.discovery.search({ term: requestedTerm, role, expected_value_type, ...(dictionary_code_hints ? { dictionary_code_hints } : {}), allow_live_search: live, allow_term_expansion: allowTermExpansion, ...(derivation ? {} : { exclude_derived: true }) });
       let assessment = await search(search_term ?? term, false);
+      // The researcher's own words that are exactly a name of a stored mapping ("ICH" for intracerebral hemorrhage) mean that mapping,
+      // whatever English label the model gave them ("Intracranial Hemorrhage", which found a broader dictionary item).
+      const spelled = (value: string): string => value.normalize("NFKC").toLocaleLowerCase("en-US").replaceAll(/[^\p{L}\p{N}]+/gu, "");
+      // (Latin-script words only: a Chinese phrase is searched through its English concept, which the store's Chinese names then check.)
+      if (assessment.status !== "resolved" && written && !/\p{Script=Han}/u.test(written) && !derivation && spelled(written) !== spelled(term) && spelled(written).length >= 2) {
+        const own = await search(written, false, false);
+        const named = own.status === "resolved" && own.candidates[0] && [own.candidates[0].mapping.labels.en, own.candidates[0].mapping.labels.zh, ...own.candidates[0].mapping.synonyms].some((name) => name && spelled(name) === spelled(written));
+        if (named && !(expected_value_type && own.candidates[0]!.mapping.value_type !== expected_value_type)) assessment = own;
+      }
       if (search_term && assessment.status !== "resolved") {
         const canonical = await search(term, false);
         if (canonical.status === "resolved" || (!assessment.candidates.length && canonical.candidates.length)) assessment = canonical;
       }
-      if (allowLiveSearch && assessment.status !== "resolved") {
+      // A yes/no exposure ("使用白蛋白与不使用") that resolved to a continuous measurement of the same name (the albumin level) answers
+      // another question: the live search, which reads drug classes first, is tried before that match is kept.
+      const typeClash = (found: typeof assessment): boolean => role === "exposure" && expected_value_type === "binary" && found.status === "resolved" && found.candidates[0]?.mapping.value_type === "continuous";
+      const clashed = typeClash(assessment) ? assessment : undefined;
+      if (allowLiveSearch && (assessment.status !== "resolved" || clashed)) {
         assessment = await search(search_term ?? term, true, !derivation);
+        if (clashed && (assessment.status !== "resolved" || typeClash(assessment))) assessment = clashed;
         if (derivation && !assessment.candidates.length) assessment = await search(search_term ?? term, true, true);
         if (!derivation && search_term && assessment.status !== "resolved") {
           const canonical = await search(term, true);
@@ -221,6 +286,17 @@ export class StudyVariableMappingService {
           }
         }
       }
+    }
+    // A target that needs a kind of value (a measured value for a cut-off) is never met by a candidate of another kind, whatever
+    // the search reported: those candidates are dropped, and without a compatible one the variable is unmapped, with the reason.
+    for (const result of results) {
+      const target = targets.find(({ term, role, condition_id }) => term === result.requested_term && role === result.role && condition_id === result.condition_id);
+      if ((target?.semantic_condition?.kind !== "numeric_comparison" && !target?.measured) || !target.expected_value_type) continue;
+      const compatible = result.candidates.filter(({ mapping }) => mapping.value_type === target.expected_value_type);
+      if (compatible.length === result.candidates.length) continue;
+      result.candidates = compatible;
+      if (!compatible.length) { result.status = "unmapped"; result.reason = `“${result.requested_term}” has a cut-off, so it must be a measured value; no measured variable of that name was found (a diagnosis or a drug cannot stand in for it).`; }
+      else if (result.status === "resolved") result.status = "needs_confirmation";
     }
     for (const result of results) {
       if (result.status === "unmapped") continue;
@@ -314,6 +390,29 @@ export class StudyVariableMappingService {
         mapping.evidence.data_profile = profile;
         await this.dependencies.mappings.save(mapping);
       }
+    }
+    // No mapping may drop part of the researcher's term without saying so, whichever step selected it: a retry with the bare model label,
+    // an automated review that approved a partial match, or a Chinese term whose English label already left the qualifier out.
+    for (const result of results) {
+      if (result.status === "unmapped" || !result.candidates.length) continue;
+      const target = targets.find(({ term, role, condition_id }) => term === result.requested_term && role === result.role && condition_id === result.condition_id);
+      // A derived change is built by rule from its source measurement, which the derivation request names; a comparison (age ≥ 65, a
+      // code family) is judged by its value.
+      if (!target || target.derivation || (target.semantic_condition && !target.written)) continue;
+      const resolvable = result.status === "resolved";
+      // A resolved variable executes its first executable candidate; one that needs confirmation would execute its first.
+      const selected = result.candidates[resolvable ? Math.max(0, result.candidates.findIndex((candidate) => isCandidateExecutable(candidate, true))) : 0]!;
+      const written = target.written ?? target.term;
+      // A contextual search ("concept. written words") leaves its phrase in the mappings it built; a search by the concept alone names the concept.
+      const contextual = target.search_term && target.search_term !== (target.label ?? target.term) ? target.search_term : undefined;
+      const gap = qualifierGap({ written, label: target.label ?? target.term, names: conceptNames(selected.mapping, contextual) });
+      if (!gap) continue;
+      result.candidates = [selected, ...result.candidates.filter((candidate) => candidate !== selected)];
+      selected.requires_clinician_confirmation = true;
+      const statement = fidelityReason(written, gap);
+      result.status = "needs_confirmation";
+      result.reason = result.reason && !/does not carry:/u.test(result.reason) ? `${statement} ${result.reason}` : statement;
+      result.qualifier_gap = { written, ...gap, ...(resolvable ? { default_reading: "broader" as const } : {}) };
     }
     const summary = {
       resolved: results.filter(({ status }) => status === "resolved").length,

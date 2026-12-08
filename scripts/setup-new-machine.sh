@@ -17,6 +17,8 @@ say() { printf '%s\n' "$*"; }
 good() { say "  [ok]   $*"; }
 # fix CHINESE ENGLISH: one item the user has to act on, Chinese first (the same style as scripts/start-workspace.sh).
 fix() { say "  [todo] $1"; say "         $2"; todo=$((todo + 1)); }
+# warn CHINESE ENGLISH: something the user should know that needs no action and does not stop the install.
+warn() { say "  [warn] $1"; say "         $2"; }
 rerun="然后再运行本命令"; rerun_en="then run this command again"
 # On Windows the tools are installed inside Ubuntu by the commands of the guide's "Install the tools" step, not from the Mac download sites.
 tools_step_zh="Windows（WSL2）：重新运行安装指南里“安装工具”那一步里对应的命令，$rerun。"
@@ -109,11 +111,33 @@ if command -v ollama >/dev/null; then
 fi
 
 say "4. 数据 / Data"
-archive_ok=""
-# The same checks and wording as scripts/start-workspace.sh (scripts/archive-check.sh). The archive is the one downloaded
-# mimic-iv-3.1.zip (PhysioNet credentialed access); it is not part of this repository and never downloaded here.
-if archive_check "${MIMIC_LOCAL_ARCHIVE:-}" install; then archive_ok=1; good "MIMIC-IV 数据包 / archive $MIMIC_LOCAL_ARCHIVE"
-else fix "$archive_zh" "$archive_en"; fi
+archive_ok=""; derived_other_zh=""; derived_other_en=""; derived_outdated_zh=""; derived_outdated_en=""
+# The same checks and wording as scripts/start-workspace.sh (scripts/archive-check.sh). The archive is the downloaded
+# mimic-iv-3.1.zip (PhysioNet credentialed access), possibly organised as docs/DATA_REQUIREMENTS.md allows; it is not part of this
+# repository and never downloaded here. The data check needs Node and the npm packages of item 2; it reads only the zip's directory
+# and the header line of each table. A problem is a [todo]; a warning is a [warn] line and does not stop the install. The builds
+# items 5 and 6 will run are named, so a table only they read (hosp/microbiologyevents, hosp/services) is needed only then.
+builds=""
+archive_path="${MIMIC_LOCAL_ARCHIVE:-}"
+[ -n "${BUILD_DERIVED:-}" ] && [ ! -f "${archive_path%.zip}-derived.zip" ] && builds="derived_layer"
+[ -n "${BUILD_INDEX:-}" ] && [ ! -f .local/dictionary-index.json ] && builds="${builds:+$builds,}dictionary_index"
+if ! archive_check "${MIMIC_LOCAL_ARCHIVE:-}" install; then fix "$archive_zh" "$archive_en"
+elif ! data_check "$MIMIC_LOCAL_ARCHIVE" install "$builds"; then
+  printf '%s' "$data_error" | tail -n 5
+  fix "数据内容还没有检查：数据检查需要 Node 22.13 或更新版本和上面的 npm 包。请先处理上面 Node 或 npm 那一项，$rerun。" \
+    "The data contents are not checked yet: the data check needs Node 22.13 or newer and the npm packages above. Fix the Node or npm item above first, $rerun_en."
+else
+  [ "$data_verdict" = block ] || { archive_ok=1; good "MIMIC-IV 数据包 / archive $MIMIC_LOCAL_ARCHIVE（表和列已核对 / tables and columns checked）"; }
+  finding=0
+  while [ "$finding" -lt "${#data_level[@]}" ]; do
+    # A derived layer that may have been built from other data is the derived-layer item's business (item 5).
+    if [ "${data_code[$finding]}" = derived_layer_other_data ]; then derived_other_zh="${data_zh[$finding]}"; derived_other_en="${data_en[$finding]}"
+    elif [ "${data_code[$finding]}" = derived_layer_outdated ]; then derived_outdated_zh="${data_zh[$finding]}"; derived_outdated_en="${data_en[$finding]}"
+    elif [ "${data_level[$finding]}" = block ]; then fix "${data_zh[$finding]}" "${data_en[$finding]}"
+    else warn "${data_zh[$finding]}" "${data_en[$finding]}"; fi
+    finding=$((finding + 1))
+  done
+fi
 
 # pandas and numpy for the derived layer and the dictionary index, from requirements-derived.txt: installed at most once per run,
 # with pip's errors shown. The first caller that finds them missing reports the pip failure, a later one points to it.
@@ -136,16 +160,31 @@ needs_python_zh="先处理上面 Python 那一项，然后重新运行同一条�
 say "5. 衍生变量层 / Derived-variable layer（急性肾损伤、eGFR、再入院、SOFA、器官支持 / acute kidney injury, eGFR, readmission, SOFA, organ support）"
 if [ -n "$archive_ok" ]; then
   derived="${MIMIC_LOCAL_ARCHIVE%.zip}-derived.zip"
-  if [ -f "$derived" ]; then good "衍生变量层 / derived layer $derived"
+  # A layer built from earlier diagnosis definitions (a platform update) is rebuilt: the old file is kept under a dated name, never
+  # deleted, and the build below runs as for a first install. Without BUILD_DERIVED=1 the note says how.
+  if [ -f "$derived" ] && [ -n "$derived_outdated_zh" ]; then
+    if [ -n "${BUILD_DERIVED:-}" ] && [ -n "$venv_ok" ]; then
+      kept="${derived%.zip}.outdated-$(date +%Y%m%d-%H%M%S).zip"
+      mv "$derived" "$kept" && warn "衍生变量层是旧版平台建的（定义或格式已更新），现在重建；旧文件保留为 $kept（确认新层可用后可以删除）。"         "The derived layer was built by an earlier platform version (its definitions or format changed) and is rebuilt now; the old file is kept as $kept (delete it once the new layer works)."
+    else fix "$derived_outdated_zh" "$derived_outdated_en"; derived=""; fi
+  fi
+  # It may only have been unpacked or compressed again, so it is a [warn], not a [todo]: the note says when to rebuild.
+  if [ -z "$derived" ]; then :
+  elif [ -f "$derived" ] && [ -n "$derived_other_zh" ]; then warn "$derived_other_zh" "$derived_other_en"
+  elif [ -f "$derived" ]; then good "衍生变量层 / derived layer $derived"
   elif [ -n "${BUILD_DERIVED:-}" ] && [ -z "$venv_ok" ]; then fix "衍生变量层还没有建立：$needs_python_zh。" "The derived layer is not built: it $needs_python_en."
   elif [ -n "${BUILD_DERIVED:-}" ]; then
     if derived_packages; then
       wait_line "正在建立衍生变量层（约 10–30 分钟，期间可能很久没有新文字，这是正常的，请不要关闭窗口）" \
         "Building the derived-variable layer (about 10–30 minutes, possibly with no new text for a long time; this is normal, keep the window open)"
       # Its normal output (event counts per family) is not shown; its error text is kept back and only its last lines are shown on failure.
+      # The file is copied under a hidden temporary name next to the archive and then renamed, so a copy cut off halfway (a closed
+      # window, an AI assistant's command time limit) never leaves a file that the next run takes as built.
+      partial="${derived%/*}/.partial-${derived##*/}"
       if derived_errors="$(.venv/bin/python3 scripts/derived/build_derived.py --archive "$MIMIC_LOCAL_ARCHIVE" --out .local/derived 2>&1 >/dev/null)" \
-        && cp .local/derived/"$(basename "$derived")" "$derived"; then good "已建立 / built $derived"
+        && cp .local/derived/"$(basename "$derived")" "$partial" && mv -f "$partial" "$derived"; then good "已建立 / built $derived"
       else
+        rm -f "$partial"
         printf '%s\n' "$derived_errors" | tail -n 20
         fix "衍生变量层没有建成（错误信息见上方）。多数是内存不够：请关闭其他大型程序，然后重新运行同一条安装命令。如果再次失败：$feedback_zh" \
           "The derived layer did not build (see the error above). Usually memory ran out: close other large programs, then run the same setup command again. If it fails again: $feedback_en"

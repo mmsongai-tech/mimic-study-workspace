@@ -71,3 +71,13 @@ test("loads the shipped MIMIC-IV catalog snapshot through its integrity check", 
   assert.equal(snapshot.catalog.source_service, "mimic-iv");
   assert.equal(snapshot.catalog.relation_count > 0, true);
 });
+
+test("every column the concept pack reads is in the shipped catalog (a new derived column must be added to both)", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const shipped = fileURLToPath(new URL("../../../../config/mimic-iv-catalog/mimic-iv-catalog.snapshot.json", import.meta.url));
+  const snapshot = await new ClinicalDatabaseCatalogSnapshotService(new FileClinicalDatabaseCatalogSnapshotRepository(shipped)).load();
+  const known = new Set(snapshot.catalog.relations.flatMap(({ schema, name, columns }) => columns.map((column) => `${schema}.${name}.${column.name}`)));
+  const pack = JSON.parse(await readFile(new URL("../../../../config/mappings/mimic-iv-core.json", import.meta.url), "utf8")) as { mappings: Array<{ concept_id: string; sources: Array<{ schema: string; table: string; columns: string[] }> }> };
+  const missing = pack.mappings.flatMap(({ concept_id, sources }) => sources.flatMap(({ schema, table, columns }) => columns.filter((column) => !known.has(`${schema}.${table}.${column}`)).map((column) => `${concept_id}: ${schema}.${table}.${column}`)));
+  assert.deepEqual([...new Set(missing)].slice(0, 10), []);
+});

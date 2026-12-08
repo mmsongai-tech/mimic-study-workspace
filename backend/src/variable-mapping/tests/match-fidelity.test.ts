@@ -4,6 +4,8 @@ import { entryCarriesRequest, uncoveredWords } from "../match-fidelity.js";
 
 test("a qualifier the concept does not name is reported, a measurement or time word is not", () => {
   assert.deepEqual(uncoveredWords(["type 2 myocardial infarction"], ["Myocardial infarction", "heart attack"]), ["type", "2"]);
+  // A unit is how a value was measured: "BMI > 30 kg/m²" is carried by a concept named for BMI 30 or more.
+  assert.deepEqual(uncoveredWords(["Obesity (BMI > 30 kg/m²)"], ["Obesity (coded, including BMI 30 or more)", "BMI > 30 kg/m2"]), []);
   assert.deepEqual(uncoveredWords(["sepsis with myocardial injury"], ["Sepsis"]), ["myocardial", "injury"]);
   assert.deepEqual(uncoveredWords(["C-reactive protein to albumin ratio"], ["Albumin"]), ["c", "reactive", "protein", "ratio"]);
   assert.deepEqual(uncoveredWords(["Hemoglobin A1c"], ["Hemoglobin"]), ["a1c"]);
@@ -38,4 +40,38 @@ test("the verb and the noun of one action carry each other: ventilated, ventilat
   assert.deepEqual(uncoveredWords(["invasively ventilated"], ["Invasive mechanical ventilation"]), ["invasively"]);
   assert.deepEqual(uncoveredWords(["ventilation"], ["Mechanically ventilated patient"]), []);
   assert.deepEqual(uncoveredWords(["ventilated patients"], ["Invasive mechanical ventilation"]), []);
+});
+
+test("a name that lists several drugs does not carry one of them", async () => {
+  const { qualifierGap, listedParts } = await import("../match-fidelity.js");
+  assert.deepEqual(uncoveredWords(["Midazolam"], ["Other sedatives", "propofol, midazolam or lorazepam"]), ["midazolam"]);
+  assert.ok(qualifierGap({ written: "Midazolam", label: "Midazolam", names: ["Other sedatives", "propofol, midazolam or lorazepam", "丙泊酚、咪达唑仑或劳拉西泮"] }));
+  assert.deepEqual(uncoveredWords(["propofol, midazolam or lorazepam"], ["propofol, midazolam or lorazepam"]), [], "the whole list is carried");
+  assert.equal(listedParts("obesity (coded, including BMI 30 or more)"), undefined, "a bracketed gloss is not a list");
+  assert.equal(listedParts("BUN/creatinine"), undefined, "a ratio is not a list");
+});
+
+test("an adverb and its adjective are one word, and yes/no wording is not a qualifier", async () => {
+  const { qualifierGap } = await import("../match-fidelity.js");
+  assert.equal(qualifierGap({ written: "mechanically ventilated", label: "mechanically ventilated", names: ["Invasive mechanical ventilation", "ventilated"] }), undefined);
+  assert.equal(qualifierGap({ written: "need for invasive mechanical ventilation", label: "Need for invasive mechanical ventilation", names: ["Invasive mechanical ventilation"] }), undefined);
+  assert.equal(qualifierGap({ written: "是否需要有创机械通气", label: "Need for Invasive Mechanical Ventilation", names: ["Invasive mechanical ventilation", "有创机械通气"] }), undefined);
+  assert.ok(qualifierGap({ written: "surgically treated fracture", label: "surgically treated fracture", names: ["Fracture"] }), "a real qualifier is still reported");
+});
+
+test("a disease adjective is covered by the disease", async () => {
+  const { uncoveredWords } = await import("../match-fidelity.js");
+  assert.deepEqual(uncoveredWords(["diabetic"], ["Diabetes mellitus"]), []);
+  assert.deepEqual(uncoveredWords(["septic patients"], ["Sepsis"]), []);
+});
+
+test("daily and cumulative wording is not part of a drug's name", async () => {
+  const { uncoveredHan } = await import("../match-fidelity.js");
+  assert.deepEqual(uncoveredHan("每日镇静药物剂量", ["镇静药物", "ICU sedatives"]) ?? [], []);
+});
+
+test("anticoagulation wording is the purpose of a drug, not part of it", async () => {
+  const { uncoveredHan } = await import("../match-fidelity.js");
+  assert.deepEqual(uncoveredHan("肝素抗凝", ["Heparins", "肝素"]) ?? [], []);
+  assert.notDeepEqual(uncoveredHan("肝素镇静药物", ["Heparins", "肝素"]), [], "a drug class name is still judged");
 });

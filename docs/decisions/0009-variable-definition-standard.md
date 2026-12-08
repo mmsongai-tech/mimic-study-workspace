@@ -38,7 +38,7 @@ No free code is accepted: the analysis engine runs only what these kinds express
 
 ### Status and where it shows / 状态与展示
 
-`researcher_defined` (private to the workspace, can be used at once, always printed in the report as "defined by the researcher, not clinician-reviewed") → `team_reviewed` → `clinician_confirmed` → `validated` (the existing ladder). Promotion changes the status and the review note of the definition and therefore raises its patch version; a changed definition is a new version. A researcher-defined variable is never merged into the shared pack without a reviewer.
+`researcher_defined` (private to the workspace, can be used at once, always printed in the report as "defined by the researcher, not clinician-reviewed") → `team_reviewed` → `clinician_confirmed` → `validated` (the existing ladder). Promotion changes the status and the review note of the definition and therefore raises its patch version; a changed definition is a new version. A researcher-defined variable is never merged into the shared pack without a reviewer. Until a clinician confirms a definition, every plan and report that uses it says it has not been reviewed by a clinician; this holds for `team_reviewed` too, although a team-reviewed definition runs with the trust of a validated mapping (2026-12-06).
 
 ### Where it is stored
 

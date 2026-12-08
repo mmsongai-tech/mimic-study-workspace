@@ -1,0 +1,80 @@
+{
+  "schema_version": "1.0.0",
+  "version": "1.0.0",
+  "status": "team_reviewed",
+  "author": "platform-team",
+  "definition_id": "hypotension",
+  "kind": "diagnosis",
+  "labels": {
+    "en": "Hypotension",
+    "zh": "低血压"
+  },
+  "synonyms": [
+    "hypotension",
+    "low blood pressure",
+    "hypotensive episode",
+    "低血压发生",
+    "血压过低"
+  ],
+  "meaning": "Coded hypotension during the admission: orthostatic, iatrogenic (drugs, dialysis, procedures), other and unspecified hypotension (ICD-9 458 except 458.1 chronic hypotension; ICD-10 I95). Diagnosis codes carry no date and undercount brief episodes; shock is not counted.",
+  "diagnosis": {
+    "codes": [
+      {
+        "code": "4580",
+        "version": 9
+      },
+      {
+        "code": "45821",
+        "version": 9
+      },
+      {
+        "code": "45829",
+        "version": 9
+      },
+      {
+        "code": "4588",
+        "version": 9
+      },
+      {
+        "code": "4589",
+        "version": 9
+      },
+      {
+        "code": "I95",
+        "version": 10
+      },
+      {
+        "code": "I950",
+        "version": 10
+      },
+      {
+        "code": "I951",
+        "version": 10
+      },
+      {
+        "code": "I952",
+        "version": 10
+      },
+      {
+        "code": "I953",
+        "version": 10
+      },
+      {
+        "code": "I958",
+        "version": 10
+      },
+      {
+        "code": "I9581",
+        "version": 10
+      },
+      {
+        "code": "I9589",
+        "version": 10
+      },
+      {
+        "code": "I959",
+        "version": 10
+      }
+    ]
+  }
+}

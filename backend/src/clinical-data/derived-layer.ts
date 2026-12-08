@@ -6,6 +6,13 @@ import { createHash } from "node:crypto";
  * another meaning, so the build stores this fingerprint (scripts/derived/common.py) and the platform refuses a layer whose
  * fingerprint differs from the one computed from the current definitions.
  */
+/**
+ * The layout of the layer's events the platform reads (scripts/derived/common.py LAYER_FORMAT). Format 2 adds the admission's discharge
+ * time to events that are facts of the whole admission (length of stay, discharged alive, readmission), so that with an ICU stay as time
+ * zero they are not cut off at ICU discharge. A layer of an older format is rebuilt.
+ */
+export const DERIVED_LAYER_FORMAT = 2;
+
 export interface DiagnosisConceptCodes { concept_id: string; codes: ReadonlyArray<{ code: string; version: number }> }
 
 export const diagnosisFingerprint = (order: readonly string[], concepts: readonly DiagnosisConceptCodes[]): string => {

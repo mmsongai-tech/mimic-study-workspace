@@ -1,7 +1,9 @@
 {
   "schema_version": "1.0.0",
-  "catalog_version": "1.0.0",
+  "catalog_version": "1.1.0",
   "purpose": "Readings offered when a question names an outcome that measures nothing (efficacy, effect, prognosis). A researcher picks one; a batch test may pick for them, and the run records which. Every outcome text must resolve to a measured quantity the platform already answers.",
+  "purpose_terms": "疗效|效果|作用|效应|获益|反应|efficacy|effect|effectiveness|response|benefit",
+  "purpose_terms_note": "Treatment-purpose readings (blood pressure lowering, rate control...) fit only a vague efficacy word. Prognosis, outcome or impact (预后, 结局, 影响) asks about what happens to the patient, so only the general readings are offered for it.",
   "purposes": [
     { "id": "blood_pressure", "when": "高血压|血压|降压|hypertension|blood pressure|antihypertens|alpha.?blocker|受体阻[滞断]|沙坦|普利|地平|\\barb\\b|ace inhibitor",
       "readings": [{ "id": "bp_lowering", "zh": "降压效果（用药后血压降低）", "en": "Blood pressure lowering", "outcome_zh": "降压效果", "outcome_en": "blood pressure lowering effect" }] },

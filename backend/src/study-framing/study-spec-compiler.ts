@@ -1,12 +1,12 @@
 import { followUpEnd, type StudyCondition, type StudySpec, type StudyVariable, type TimeWindow } from "../research-design/index.js";
 import type { FrameSlot, StudyFrame } from "./domain/study-frame.js";
-import { loweringEffect, populationCore, populationSex } from "./frame-rules.js";
+import { heartFailureByEjectionFraction, loweringEffect, populationCore, populationSex } from "./frame-rules.js";
 
 /**
  * Deterministic StudySpec compilation from a study frame. No model call: every operational choice is a
  * versioned default that is written into `assumptions` so the report can show it and the user can change it.
  */
-export const STUDY_SPEC_COMPILER_VERSION = "1.6.3";
+export const STUDY_SPEC_COMPILER_VERSION = "1.7.0";
 
 export interface CompiledStudyPlan {
   plan_id: string;
@@ -52,7 +52,16 @@ export const parseHorizon = (text: string | undefined): Extract<TimeWindow, { en
 };
 
 const conceptOf = (slot: FrameSlot): string => slot.normalized?.label_en ?? slot.text;
-const usesIcu = (frame: StudyFrame): boolean => /icu|重症|监护/iu.test(`${frame.population?.text ?? ""} ${frame.sub_question}`);
+// A bedside score charted only in the ICU (Glasgow Coma Scale, SOFA, APACHE, RASS, CAM-ICU) is read from ICU stays: indexed at hospital
+// admission most patients have no value in the first 24 hours (four in five, for the Glasgow Coma Scale in brain injury).
+const ICU_INSTRUMENT = /glasgow|\bgcs\b|gcs评分|\bsofa\b|apache|\brass\b|richmond agitation|cam-icu|昏迷评分/iu;
+// Treatments recorded only in the ICU tables (vasopressor infusions, invasive ventilation, CRRT): a study of them starts at ICU admission.
+const ICU_TREATMENT = /vasopress|norepinephrine|noradrenaline|vasoactive|去甲肾上腺素|血管活性|升压药|mechanical(?:ly)? ventilat|invasive ventilat|机械通气|有创通气|\bcrrt\b|continuous renal replacement|连续肾脏替代|连续性肾脏替代/iu;
+const usesIcu = (frame: StudyFrame): boolean => /icu|重症|监护/iu.test(`${frame.population?.text ?? ""} ${frame.sub_question}`)
+  || [frame.exposure, ...frame.predictors].some((slot) => slot && (ICU_INSTRUMENT.test(`${slot.text} ${slot.normalized?.label_en ?? ""}`)
+    // Vital signs are charted in the ICU only (the pack's vital-sign definitions read ICU charting).
+    || slot.normalized?.category === "vital_sign"))
+  || [frame.population, frame.exposure].some((slot) => slot && ICU_TREATMENT.test(`${slot.text} ${slot.qualified_text ?? ""} ${slot.normalized?.label_en ?? ""}`));
 
 /**
  * "不伴前列腺增生的高血压" / "hypertension without prostatic hyperplasia": the population is the condition and not the excluded
@@ -73,6 +82,12 @@ export const populationExclusion = (text: string): { core: string; excluded: str
 export const populationConjunction = (text: string): string[] | undefined => {
   const chinese = text.match(/^(.{2,20}?)(?:合并|伴有|伴发|并发|同时患有|同时有)(.{2,20}?)(?:的)?(?:患者|人群)?$/u);
   if (chinese && !/^(?:不|未|无)/u.test(chinese[1]!)) return [chinese[1]!, chinese[2]!];
+  // A disease and a treatment it is receiving ("接受有创机械通气的COPD", "COPD patients receiving invasive ventilation") are both conditions.
+  const people = /^(?:患者|病人|人群|者|patients?|people|adults?)$/iu;
+  const receiving = text.match(/^(?:接受|使用|应用|进行)(.{2,20}?)(?:治疗)?的(.{2,20}?)(?:患者|人群|病人)?$/u);
+  if (receiving && !people.test(receiving[2]!.trim())) return [receiving[2]!, receiving[1]!];
+  const receivingEn = text.match(/^(.{3,40}?)(?:\s+patients?)?\s+(?:receiving|on|treated with|undergoing)\s+(.{3,40})$/iu);
+  if (receivingEn && !people.test(receivingEn[1]!.trim())) return [receivingEn[1]!, receivingEn[2]!];
   const english = text.match(/^(.{3,60}?)\s+(?:with comorbid|complicated by|and comorbid|with concomitant|plus)\s+(.{3,60})$/iu);
   return english ? [english[1]!, english[2]!] : undefined;
 };
@@ -81,6 +96,8 @@ export const populationConjunction = (text: string): string[] | undefined => {
  * "aged 65 and older", "age ≥ 65", "年龄≥65岁", "65岁及以上脓毒症患者": an age restriction is a numeric condition on age, not a
  * diagnosis to be looked up. Returns the restriction and what is left of the phrase; undefined when no age is stated.
  */
+/** Words for older patients that name no age; read as 65 years or older. */
+export const ELDERLY = /老年|高龄|老人|elderly|geriatric|older\s+(?:adults?|patients?|people|persons?|individuals?)/iu;
 export const populationAge = (text: string): { rest: string; operator: "gt" | "gte" | "lt" | "lte"; value: number } | undefined => {
   const symbol: Record<string, "gt" | "gte" | "lt" | "lte"> = { "≥": "gte", ">=": "gte", "≤": "lte", "<=": "lte", ">": "gt", "<": "lt" };
   const forms: Array<[RegExp, (match: RegExpMatchArray) => { operator: "gt" | "gte" | "lt" | "lte"; value: number }]> = [
@@ -88,9 +105,13 @@ export const populationAge = (text: string): { rest: string; operator: "gt" | "g
     [/(?:aged?\s+)?(\d{1,3})\s*(?:years?(?:\s*old)?)?\s*(?:and|or)\s*(?:older|above|over|up)/iu, (m) => ({ operator: "gte", value: Number(m[1]) })],
     [/(?:aged?\s+)?(?:over|older than|above|greater than)\s*(\d{1,3})(?:\s*years?)?/iu, (m) => ({ operator: "gt", value: Number(m[1]) })],
     [/(?:aged?\s+)?(?:under|younger than|below|less than)\s*(\d{1,3})(?:\s*years?)?/iu, (m) => ({ operator: "lt", value: Number(m[1]) })],
-    [/(?:年龄)?\s*(≥|>=|≤|<=|>|<)\s*(\d{1,3})\s*岁?/u, (m) => ({ operator: symbol[m[1]!]!, value: Number(m[2]) })],
+    // A bare comparison is age only when it says so: "年龄>65" or "≥65岁". "乳酸>2 mmol/L" is a laboratory cut-off (populationCutoff).
+    [/年龄\s*(≥|>=|≤|<=|>|<)\s*(\d{1,3})\s*岁?/u, (m) => ({ operator: symbol[m[1]!]!, value: Number(m[2]) })],
+    [/(≥|>=|≤|<=|>|<)\s*(\d{1,3})\s*岁/u, (m) => ({ operator: symbol[m[1]!]!, value: Number(m[2]) })],
     [/(\d{1,3})\s*岁\s*(?:及|或)?\s*以上/u, (m) => ({ operator: "gte", value: Number(m[1]) })],
     [/(\d{1,3})\s*岁\s*(?:及|或)?\s*以下/u, (m) => ({ operator: "lte", value: Number(m[1]) })],
+    // "老年", "elderly" without a number: the usual geriatric cut-off, 65 years or older (the framing states the reading).
+    [ELDERLY, () => ({ operator: "gte", value: 65 })],
   ];
   for (const [pattern, read] of forms) {
     const match = text.match(pattern); if (!match) continue;
@@ -104,13 +125,45 @@ export const populationAge = (text: string): { rest: string; operator: "gt" | "g
   return undefined;
 };
 
+const COMPARISON: Record<string, "gt" | "gte" | "lt" | "lte"> = { ">": "gt", "＞": "gt", "大于": "gt", "高于": "gt", "超过": "gt", "≥": "gte", ">=": "gte", "≧": "gte", "<": "lt", "＜": "lt", "小于": "lt", "低于": "lt", "≤": "lte", "<=": "lte", "≦": "lte" };
+/**
+ * "乳酸>2 mmol/L的脓毒症", "sepsis with lactate > 2 mmol/L": a population restricted by a measured value is the condition and the
+ * measurement meeting the cut-off, on the first-day value. The measurement and its cut-off are never searched as part of the
+ * condition's name (that silently dropped the cut-off). Undefined when no measured cut-off is written.
+ */
+export const populationCutoff = (text: string): { measure: string; operator: "gt" | "gte" | "lt" | "lte"; value: number; unit?: string; rest: string } | undefined => {
+  const operators = "(>=|<=|≥|≤|≧|≦|>|<|＞|＜|大于|小于|高于|低于|超过)";
+  const unit = "([a-zA-Zμµ%][a-zA-Zμµ%/·.\\d]*)?";
+  const chinese = !/\p{Script=Han}/u.test(text) ? null : text.match(new RegExp(`^(.{1,20}?)\\s*${operators}\\s*(\\d+(?:\\.\\d+)?)\\s*${unit}\\s*(?:的)?(.{2,30}?)(?:患者|人群|病人)?$`, "u"));
+  const english = text.match(new RegExp(`^(.{2,40}?)\\s+(?:with|and)\\s+(.{2,30}?)\\s*${operators}\\s*(\\d+(?:\\.\\d+)?)\\s*${unit}$`, "iu"));
+  const [measure, symbol, value, measureUnit, rest] = chinese ? [chinese[1], chinese[2], chinese[3], chinese[4], chinese[5]] : english ? [english[2], english[3], english[4], english[5], english[1]] : [];
+  if (!measure || !symbol || !value || !rest || /岁|年龄|age/iu.test(`${measure} ${measureUnit ?? ""}`)) return undefined;
+  const operator = COMPARISON[symbol]; const core = rest.replace(/^(?:的|患者|人群)+/u, "").trim();
+  return operator && core.length >= 2 ? { measure: measure.trim(), operator, value: Number(value), ...(measureUnit ? { unit: measureUnit } : {}), rest: core } : undefined;
+};
+
 const concept = (conditionId: string, slot: FrameSlot): StudyCondition => {
   const text = slot.qualified_text ?? slot.text;
+  // A population the framing already read as a coded type ("射血分数<40%的心衰" → coded HFrEF) keeps that reading: the cut-off it
+  // stands for is not applied again from the original words.
+  const coded = slot.qualified_text !== undefined && heartFailureByEjectionFraction(slot.qualified_text) !== undefined && !populationCutoff(slot.text);
+  const cutoff = conditionId === "population.target" && !coded ? populationCutoff(text) ?? populationCutoff(slot.text) : undefined;
+  if (cutoff) {
+    const restriction: StudyCondition = { condition_id: `${conditionId}.cutoff`, source_text: text, kind: "numeric_comparison", concept: cutoff.measure, operator: cutoff.operator, value: cutoff.value, ...(cutoff.unit ? { unit: cutoff.unit } : {}) };
+    return { condition_id: conditionId, source_text: slot.text, kind: "all", operands: [concept(`${conditionId}.core`, (({ parts: _parts, normalized: _normalized, ...others }) => ({ ...others, text: cutoff.rest, qualified_text: cutoff.rest }))(slot)), restriction] };
+  }
   const age = conditionId === "population.target" ? populationAge(text) : undefined;
   if (age) {
     const restriction: StudyCondition = { condition_id: `${conditionId}.age`, source_text: text, kind: "numeric_comparison", concept: "Age", operator: age.operator, value: age.value, unit: "year" };
+    // A population that is also a conjunction (a combination's shared drug joined to the disease: "老年肺炎" + ceftriaxone users) keeps
+    // every part: the age replaces only the words it came from.
+    if (slot.parts?.length) {
+      const parts = slot.parts.map((part, position) => position === 0 && age.rest ? age.rest : part).filter((part) => part && !(ELDERLY.test(part) && !populationAge(part)?.rest));
+      return { condition_id: conditionId, source_text: slot.text, kind: "all", operands: [...parts.map((item, position) => ({ condition_id: `${conditionId}.part${position + 1}`, source_text: item, kind: "concept" as const, concept: item, assertion: "present" as const })), restriction] };
+    }
     if (!age.rest) return restriction;
-    return { condition_id: conditionId, source_text: slot.text, kind: "all", operands: [concept(`${conditionId}.core`, (({ parts: _parts, ...others }) => ({ ...others, text: age.rest, qualified_text: age.rest }))(slot)), restriction] };
+    // The rest is searched by its own words: the model's label named the whole phrase ("elderly hip fracture"), age included.
+    return { condition_id: conditionId, source_text: slot.text, kind: "all", operands: [concept(`${conditionId}.core`, (({ parts: _parts, normalized: _normalized, ...others }) => ({ ...others, text: age.rest, qualified_text: age.rest }))(slot)), restriction] };
   }
   const both = conditionId === "population.target" && !populationExclusion(text) ? populationConjunction(text) ?? populationConjunction(slot.text) ?? slot.parts : undefined;
   if (both) {
@@ -133,6 +186,17 @@ const DOSE_WORDING = /剂量|用量|dosage|\bdose\b/iu;
 const exposureVariable = (slot: FrameSlot, role: "exposure" | "predictor", conditionId: string, dose = false): StudyVariable => {
   if (dose && !slot.aggregation) {
     return { name: conceptOf(slot), role, operational_definition: `Total ${conceptOf(slot)} given within the first 24 hours after the index time.`, definition: concept(conditionId, slot), contrast: { kind: "as_recorded" as const }, aggregation: "sum" as const };
+  }
+  // An exposure the researcher grouped ("<3.5、3.5–5.0、>5.0 mmol/L") is its measured value compared in those groups.
+  if (slot.groups?.length) {
+    const summary = slot.aggregation ? `${(AGGREGATION_TEXT[slot.aggregation] ?? slot.aggregation).toLocaleLowerCase()} recorded ` : "";
+    return { name: conceptOf(slot), role, operational_definition: `${summary ? `The ${summary}` : ""}${conceptOf(slot)} within the first 24 hours after the index time, compared in the groups stated: ${slot.groups.map(({ label }) => label).join(", ")}${slot.groups_unit ? ` ${slot.groups_unit}` : ""}.`,
+      definition: concept(conditionId, slot), contrast: { kind: "stated_groups" as const, groups: slot.groups, ...(slot.groups_unit ? { unit: slot.groups_unit } : {}) }, ...(slot.aggregation ? { aggregation: slot.aggregation } : {}) };
+  }
+  // An exposure written with a cut-off is whether its summary (the variable definition's, or the one asked) meets it.
+  if (slot.threshold) {
+    const { contrast, text } = thresholdContrast(slot.threshold);
+    return { name: conceptOf(slot), role, operational_definition: `Whether ${slot.aggregation ? `${(AGGREGATION_TEXT[slot.aggregation] ?? slot.aggregation).toLocaleLowerCase()} recorded ` : ""}${conceptOf(slot)} within the first 24 hours after the index time is ${text}.`, definition: concept(conditionId, slot), contrast, ...(slot.aggregation ? { aggregation: slot.aggregation } : {}) };
   }
   // A measured value asked with an aggregation ("最高乳酸", "average rate") is summarised that way; a drug or continuous
   // intervention asked with one (a rate, a dose) is a measurement too, not a presence.
@@ -188,9 +252,17 @@ export const readmissionOutcome = (slot: FrameSlot, horizon: TimeWindow | undefi
   const hours = horizon && "end_offset" in horizon ? horizon.end_offset * ({ minute: 1 / 60, hour: 1, day: 24, week: 168, month: 730, year: 8766 }[horizon.unit] ?? 24) : undefined;
   const requested = hours === undefined ? 365 : hours / 24;
   const days = READMISSION_HORIZONS.find((limit) => requested <= limit) ?? 365;
-  const english = (slot.normalized?.label_en ?? "").match(/(?:due to|for|because of|with)\s+(.+?)(?:\s+(?:within|in|after)\b.*)?$/iu)?.[1]?.trim();
+  // "readmission for X" and the label form "X readmission" both name the diagnosis.
+  const forDiagnosis = (text: string): string | undefined => text.match(/(?:due to|for|because of|with)\s+(.+?)(?:\s+(?:within|in|after)\b.*)?$/iu)?.[1]?.trim()
+    ?? text.match(/^(?!\d)(.+?)\s+(?:re-?admissions?|re-?hospitali[sz]ations?)(?:\s+(?:within|in|after)\b.*)?$/iu)?.[1]?.trim();
+  // The researcher's own English words first ("readmission for myocardial infarction"), then the model's label.
+  const english = (/\p{Script=Han}/u.test(slot.text) ? undefined : forDiagnosis(slot.text)) ?? forDiagnosis(slot.normalized?.label_en ?? "");
   const chinese = slot.text.match(/因(.{1,16}?)(?:再)?(?:入院|住院)/u)?.[1] ?? slot.text.match(/^(.{1,16}?)(?:再入院|再住院|再次住院)/u)?.[1];
-  const diagnosis = english && !/^(?:any|all)\b/iu.test(english) ? english : chinese?.replace(/^\d+\s*(?:天|日)内?/u, "");
+  const diagnosis = english && !/^(?:any|all|unplanned|hospital|30|90|365)\b/iu.test(english) ? english : undefined;
+  const chineseDiagnosis = chinese?.replace(/^\d+\s*(?:天|日)内?/u, "").replace(/(?:率|比例)$/u, "");
+  // A diagnosis known only by its Chinese name is named the way the concept pack names every readmission with a diagnosis
+  // ("365天内因心衰再入院"), so the search finds that readmission rather than a mixed phrase no entry carries.
+  if (!diagnosis && chineseDiagnosis) return { name: `${days}天内因${chineseDiagnosis}再入院`, days };
   return { name: diagnosis ? `Readmission for ${diagnosis} within ${days} days` : `Readmission within ${days} days`, days };
 };
 
@@ -212,7 +284,10 @@ const thresholdContrast = (threshold: NonNullable<FrameSlot["threshold"]>): { co
  */
 const characteristicVariable = (slot: FrameSlot, position: number, horizon: TimeWindow | undefined): StudyVariable => {
   const name = conceptOf(slot);
-  const overStay = slot.normalized?.category === "outcome";
+  // A length of stay or a duration ("住院时长", "ICU length of stay", "机械通气时长") is measured over the stay whatever category the model
+  // gave it; read in the first 24 hours it would be cut at one day.
+  const duration = /时长|天数|住院时间|住院日|length of (?:hospital |icu )?stay|\blos\b|duration/iu.test(`${slot.text} ${slot.normalized?.label_en ?? ""}`);
+  const overStay = slot.normalized?.category === "outcome" || duration;
   const demographic = slot.normalized?.category === "demographic";
   const when = demographic ? "as recorded for the patient" : !overStay ? "within the first 24 hours after the index time" : horizon && "end_offset" in horizon ? `within ${horizon.end_offset} ${horizon.unit}(s) after the index time` : "from the index time to the end of the index encounter";
   const threshold = slot.threshold ? thresholdContrast(slot.threshold) : undefined;
@@ -227,6 +302,15 @@ const characteristicVariable = (slot: FrameSlot, position: number, horizon: Time
   };
 };
 
+/**
+ * The horizon a model wrote into an outcome's name ("30-day mortality") must be the one analysed: a question asking 90-day mortality was
+ * labelled 30-day while its window ran 90 days. The window comes from the question's own words, so the name follows it.
+ */
+export const namedByHorizon = (name: string, horizon: TimeWindow | undefined): string => {
+  if (!horizon || !("end_offset" in horizon) || horizon.unit !== "day") return name;
+  return name.replace(/\b\d+(\s*-\s*|\s+)day\b/iu, (_match, gap: string) => `${horizon.end_offset}${gap}day`).replace(/\d+\s*(天|日)/u, `${horizon.end_offset}$1`);
+};
+
 const outcomeFor = (frame: StudyFrame, slot: FrameSlot, horizon: TimeWindow | undefined, question = ""): { outcome: StudyVariable; structure: NonNullable<StudySpec["outcome_structure"]>; windows: TimeWindow[] } => {
   const components = slot.components_resolved ?? [];
   if (components.length >= 2 && (frame.facets.outcome_kind === "event" || frame.facets.outcome_kind === "time_to_event")) {
@@ -239,13 +323,13 @@ const outcomeFor = (frame: StudyFrame, slot: FrameSlot, horizon: TimeWindow | un
   }
   const readmission = readmissionOutcome(slot, horizon);
   const single = readmission ? { ...slot, normalized: { label_en: readmission.name, category: "outcome" as const } } : components.length === 1 ? { ...slot, normalized: { label_en: components[0]!.concept_en, category: "outcome" as const } } : slot;
-  const name = conceptOf(single);
+  const name = readmission ? conceptOf(single) : namedByHorizon(conceptOf(single), horizon);
   // A readmission is recorded at the index discharge with its horizon in the concept, so the outcome window is the encounter.
   const outcomeWindow: TimeWindow = (readmission ? undefined : horizon) ?? { purpose: "outcome", anchor: "index_time", end_event: "end_of_encounter" };
   if (slot.threshold) {
     const { contrast, text } = thresholdContrast(slot.threshold);
     return { outcome: { name, role: "outcome", operational_definition: `Whether ${name} is ${text}.`,
-      definition: { condition_id: "outcome.target", source_text: slot.text, kind: "concept", concept: name, assertion: "present" }, contrast }, structure: "binary", windows: [outcomeWindow] };
+      definition: { condition_id: "outcome.target", source_text: slot.text, kind: "concept", concept: name, assertion: "present" }, contrast, ...(slot.aggregation ? { aggregation: slot.aggregation } : {}) }, structure: "binary", windows: [outcomeWindow] };
   }
   // The efficacy of a drug on a measurement (blood pressure, a lab value) is its change from baseline: the level after the drug
   // mostly shows which patients were given it.
@@ -478,8 +562,15 @@ export const compileStudyPlans = (frame: StudyFrame, question: string): Compiled
   const readmissionAnalysis = Boolean(frame.outcome && readmissionOutcome(frame.outcome, horizon));
   const aliveLeaf: StudyCondition | undefined = readmissionAnalysis ? { condition_id: "population.discharged_alive", source_text: "discharged alive", kind: "concept", concept: "Discharged alive", assertion: "present" } : undefined;
   const sexAndPopulation: StudyCondition | undefined = sexCondition ? (populationCriteria ? { condition_id: "population.with_sex", source_text: populationCriteria.source_text, kind: "all", operands: [populationCriteria, sexCondition] } : sexCondition) : populationCriteria;
-  const restrictedCriteria: StudyCondition | undefined = aliveLeaf ? (sexAndPopulation ? { condition_id: "population.with_discharge", source_text: sexAndPopulation.source_text, kind: "all", operands: [sexAndPopulation, aliveLeaf] } : aliveLeaf) : sexAndPopulation;
-  const populationDescription = versus ? `${frame.population ? `${frame.population.text}, ` : ""}${frame.exposure!.text} or ${frame.comparator!.text ?? "the comparator"} (not both)` : anyLevel ? `${frame.population ? `${frame.population.text}, ` : ""}${frame.exposure!.text}` : frame.population?.text;
+  // A subgroup (one level of a variable) is one more population condition: a sex, or a recorded condition present or absent.
+  const subgroup = frame.subgroup;
+  const subgroupLeaf: StudyCondition | undefined = !subgroup ? undefined : subgroup.level.kind === "sex"
+    ? { condition_id: "population.subgroup", source_text: subgroup.variable.text, kind: "category_comparison", concept: "Sex", operator: "in", values: [subgroup.level.value] }
+    : { condition_id: "population.subgroup", source_text: subgroup.variable.text, kind: "concept", concept: subgroup.variable.label_en, assertion: subgroup.level.present ? "present" : "absent" };
+  const withSubgroup: StudyCondition | undefined = subgroupLeaf ? (sexAndPopulation ? { condition_id: "population.with_subgroup", source_text: sexAndPopulation.source_text, kind: "all", operands: [sexAndPopulation, subgroupLeaf] } : subgroupLeaf) : sexAndPopulation;
+  const restrictedCriteria: StudyCondition | undefined = aliveLeaf ? (withSubgroup ? { condition_id: "population.with_discharge", source_text: withSubgroup.source_text, kind: "all", operands: [withSubgroup, aliveLeaf] } : aliveLeaf) : withSubgroup;
+  const basePopulationDescription = versus ? `${frame.population ? `${frame.population.text}, ` : ""}${frame.exposure!.text} or ${frame.comparator!.text ?? "the comparator"} (not both)` : anyLevel ? `${frame.population ? `${frame.population.text}, ` : ""}${frame.exposure!.text}` : frame.population?.text;
+  const populationDescription = subgroup ? `${basePopulationDescription ?? "Patients"}, subgroup: ${subgroup.label.en}` : basePopulationDescription;
   const compiled = levels.map((level, index) => {
     const others = level ? (levels as string[]).filter((other) => other !== level) : [];
     const comparatorText = activeComparator && level ? others.join("、") : frame.comparator?.text;
@@ -488,7 +579,11 @@ export const compileStudyPlans = (frame: StudyFrame, question: string): Compiled
     const ratio = levelNormalized?.ratio;
     const formula = levelNormalized?.formula;
     const exposureSlot: FrameSlot | undefined = frame.exposure && level
-      ? { text: level, verbatim: frame.exposure.verbatim, ...(levelNormalized ? { normalized: { label_en: ratio ? ratio.numerator_en : formula ? formula.parts[0]!.label_en : levelNormalized.label_en, category: levelNormalized.category } } : {}), ...(frame.exposure.aggregation ? { aggregation: frame.exposure.aggregation } : {}) }
+      // A ratio or formula level ("NLR", "GCS") is read through its parts: the mapping searches the first part, which is judged by its own
+      // name (the researcher's word names the whole formula, which the formula, not the mapping, resolves).
+      ? { text: (ratio || formula) && levelNormalized ? (ratio ? ratio.numerator_en : formula!.parts[0]!.label_en) : level, verbatim: frame.exposure.verbatim, ...((ratio || formula) && levelNormalized ? { qualified_text: level } : {}),
+        // Groups of a computed value are formed after the formula (plan-execution applyGrouping), so the level carries them.
+        ...((ratio || formula) && frame.exposure.groups?.length ? { groups: frame.exposure.groups, ...(frame.exposure.groups_unit ? { groups_unit: frame.exposure.groups_unit } : {}) } : {}), ...(levelNormalized ? { normalized: { label_en: ratio ? ratio.numerator_en : formula ? formula.parts[0]!.label_en : levelNormalized.label_en, category: levelNormalized.category } } : {}), ...(frame.exposure.aggregation ? { aggregation: frame.exposure.aggregation } : {}) }
       : frame.exposure;
     // A ratio level reads its numerator as the exposure and its denominator as a helper variable.
     const ratioDenominator = ratio ? { ...covariate(ratio.denominator_en), operational_definition: `${ratio.denominator_en} in the first 24 hours after the index time (denominator of ${levelNormalized!.label_en}).` } : undefined;
@@ -516,7 +611,7 @@ export const compileStudyPlans = (frame: StudyFrame, question: string): Compiled
     // Age, sex and the Charlson index are in every Table 1; a description lists one only once (as a named characteristic or the grouping).
     const describedNames = describing ? [...characteristics.map(({ name }) => name), ...(exposureSlot ? [conceptOf(exposureSlot)] : [])] : [];
     const sameWord = (other: string, name: string): boolean => { const key = (value: string): string => value.toLowerCase().replace(/gender/g, "sex"); return new RegExp(`\\b${key(name)}\\b`, "u").test(key(other)); };
-    const defaults = DEFAULT_COVARIATES.filter((name) => ![...modifierNames, ...mediatorNames].some((other) => sameVariable(other, name)) && !describedNames.some((other) => sameWord(other, name)) && !(sexRestriction && name === "Sex"));
+    const defaults = DEFAULT_COVARIATES.filter((name) => ![...modifierNames, ...mediatorNames].some((other) => sameVariable(other, name)) && !describedNames.some((other) => sameWord(other, name)) && !((sexRestriction || subgroup?.level.kind === "sex") && name === "Sex"));
     const exposureConcept = exposureSlot ? conceptOf(exposureSlot).toLowerCase() : "";
     const dosed = exposures.some(({ contrast, aggregation }) => contrast?.kind === "as_recorded" && aggregation === "sum");
     // A dose is given more to sicker patients, so illness severity is offered for dose questions as it is for treatments.
@@ -538,7 +633,7 @@ export const compileStudyPlans = (frame: StudyFrame, question: string): Compiled
       intent_family: intent,
       research_question: frame.sub_question,
       title: question,
-      ...(criteria && (description || aliveLeaf) ? { population: { description: `${sexRestriction ? `${description ?? "Patients"} (${sexRestriction === "F" ? "women" : "men"} only)` : description ?? "Patients"}${aliveLeaf ? ", discharged alive" : ""}`, criteria } } : {}),
+      ...(criteria && (description || aliveLeaf || subgroup) ? { population: { description: `${sexRestriction ? `${description ?? "Patients"} (${sexRestriction === "F" ? "women" : "men"} only)` : description ?? "Patients"}${aliveLeaf ? ", discharged alive" : ""}`, criteria } } : {}),
       index_time: icu ? { event: "ICU admission", selection_rule: "first ICU stay per patient" } : { event: "hospital admission", selection_rule: "first hospital admission per patient" },
       exposure_or_predictors: [...exposures, ...predictors],
       ...(outcome ? { outcome: outcome.outcome, outcome_structure: outcome.structure } : {}),
@@ -547,7 +642,8 @@ export const compileStudyPlans = (frame: StudyFrame, question: string): Compiled
       covariates: [
         ...defaults.map((name) => covariate(name)),
         ...severity.map((name) => ({ ...covariate(name), operational_definition: `${name} in the first 24 hours after the index time (illness severity).` })),
-        ...frame.modifiers.map((slot) => covariate(conceptOf(slot), slot.text)),
+        // A modifier the researcher split ("≥65岁 vs <65岁") carries the stated groups, which the analysis compares.
+        ...frame.modifiers.map((slot) => slot.groups?.length ? { ...covariate(conceptOf(slot), slot.text), contrast: { kind: "stated_groups" as const, groups: slot.groups, ...(slot.groups_unit ? { unit: slot.groups_unit } : {}) } } : covariate(conceptOf(slot), slot.text)),
         ...mediatorVariables,
         ...(ratioDenominator ? [ratioDenominator] : []),
         ...formulaParts,

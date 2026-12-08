@@ -103,11 +103,23 @@ test("the model router has no default address and fails clearly when it is neede
   }
 });
 
-test("the question scope allows every study type except dose-response, effect modification and mediation by default, and checks the names", () => {
-  assert.deepEqual(resolveBackendRuntimeConfig().question_scope.allowed_study_types, ["descriptive", "group_comparison", "association", "treatment_effect", "time_to_event", "longitudinal_change", "prediction"]);
+test("the question scope allows every study type except dose-response and mediation by default, and checks the names", () => {
+  assert.deepEqual(resolveBackendRuntimeConfig().question_scope.allowed_study_types, ["descriptive", "group_comparison", "association", "treatment_effect", "time_to_event", "longitudinal_change", "effect_modification", "prediction"]);
   assert.deepEqual(resolveBackendRuntimeConfig({ cli: { question_scope: { allowed_study_types: ["mediation"] } } }).question_scope.allowed_study_types, ["mediation"]);
   for (const invalid of [[], ["subgroup"], ["prediction", "prediction"]]) {
     assert.throws(() => resolveBackendRuntimeConfig({ cli: { question_scope: { allowed_study_types: invalid } } as never }),
       (error: unknown) => error instanceof RuntimeConfigError && error.details.some((detail) => detail.startsWith("config.question_scope.allowed_study_types")), JSON.stringify(invalid));
   }
+});
+
+test("refused aims are rewritten into at most six nearest answerable aims by default; 0 turns it off; the limit is checked", () => {
+  assert.deepEqual(resolveBackendRuntimeConfig().question_scope.nearest_answerable, { max_aims_per_question: 6 });
+  // A layer that sets only the study types keeps the default limit.
+  assert.equal(resolveBackendRuntimeConfig({ versioned: { question_scope: { allowed_study_types: ["association"] } } }).question_scope.nearest_answerable.max_aims_per_question, 6);
+  assert.equal(resolveBackendRuntimeConfig({ cli: { question_scope: { nearest_answerable: { max_aims_per_question: 0 } } } }).question_scope.nearest_answerable.max_aims_per_question, 0);
+  for (const invalid of [-1, 1.5, 21, "6"]) {
+    assert.throws(() => resolveBackendRuntimeConfig({ cli: { question_scope: { nearest_answerable: { max_aims_per_question: invalid } } } as never }),
+      (error: unknown) => error instanceof RuntimeConfigError && error.details.some((detail) => detail.startsWith("config.question_scope.nearest_answerable.max_aims_per_question")), JSON.stringify(invalid));
+  }
+  assert.throws(() => resolveBackendRuntimeConfig({ cli: { question_scope: { nearest_answerable: { unknown: 1 } } } as never }), RuntimeConfigError);
 });

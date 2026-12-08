@@ -1,11 +1,11 @@
-import { evaluateFormula, parseFormula } from "../variable-definitions/index.js";
+import { awaitingClinicianReview, evaluateFormula, parseFormula } from "../variable-definitions/index.js";
 import { acceptKey } from "../question-clarification/index.js";
 import { join } from "node:path";
 import type { ClinicalDatabaseCatalog } from "../clinical-database/index.js";
 import type { LocalExecutionGraphResult } from "../clinical-data/index.js";
 import { compileExecutionManifest, type ExecutionManifest } from "../execution-manifest/index.js";
-import type { StudyCondition } from "../research-design/index.js";
-import type { StudyVariableMappingReview } from "../variable-mapping/index.js";
+import type { StatedGroup, StudyCondition, StudySpec, StudyVariable } from "../research-design/index.js";
+import { conversionNote, cutOffConversion, type StudyVariableMappingReview } from "../variable-mapping/index.js";
 import type { StudyFrame, CompiledStudyPlan } from "../study-framing/index.js";
 import type { StudyProtocol } from "../study-protocol/index.js";
 import { checkPlanResult, profileAnalysisColumns, type ColumnProfile, type ResultCheckRules, type ResultQuality } from "../result-checks/index.js";
@@ -20,9 +20,15 @@ export interface MappingSummaryVariable {
   characteristic?: boolean;
   requested_term: string;
   status: "resolved" | "needs_confirmation" | "unmapped";
-  selected?: { mapping_id: string; label: string; status: string; table: string; identifiers: number; values: string[] };
+  /**
+   * `unit`: the unit the variable definition records its values in, when it records one (reports state it beside averages).
+   * `awaiting_clinician_review`: a variable definition no clinician has reviewed yet; the plan and the report say so.
+   */
+  selected?: { mapping_id: string; label: string; status: string; table: string; identifiers: number; values: string[]; unit?: string; awaiting_clinician_review?: true };
   candidates: Array<{ mapping_id: string; label: string; table: string; status: string }>;
   reason?: string;
+  /** Words of the researcher's term the selected concept does not carry (variable-mapping StudyQualifierGap); the plan states them. */
+  qualifier_gap?: { written: string; concept: string; uncovered: string[]; default_reading?: "broader" };
 }
 
 /** First eligible units and how many lacked the exposure or outcome, from the extractor's exclusion counts (see patient-flow). */
@@ -56,6 +62,8 @@ export interface PlanOutcome {
   result?: StudyMethodResult;
   /** Aggregate profile of each analysis column (no patient-level values). */
   data_profile?: ColumnProfile[];
+  /** The result in plain words for patients (natural frequencies, an association), written with the reports (study-report plainReading). */
+  plain_reading?: { zh: string; en: string };
   /** Automatic checks of the result: what was measured, against which rule, and whether it passed. */
   quality?: ResultQuality;
   /** Target-trial protocol the plan was confirmed with. */
@@ -100,9 +108,10 @@ const summarizeMapping = (review: StudyVariableMappingReview): MappingSummaryVar
   const identifiers = (mapping: NonNullable<typeof selected>): number => mapping.sources.reduce((count, item) => count + (item.codes?.length ?? 0) + (item.item_ids?.length ?? 0) + (item.value_filters?.reduce((sum, filter) => sum + filter.values.length, 0) ?? 0), 0);
   return {
     role: variable.role, ...(variable.condition_id?.startsWith("characteristic.") ? { characteristic: true } : {}), requested_term: variable.requested_term, status: variable.status,
-    ...(selected ? { selected: { mapping_id: selected.mapping_id, label: selected.labels.en, status: selected.status, table: `${source(selected)?.schema}.${source(selected)?.table}`, identifiers: identifiers(selected), values: frozenValues(selected) } } : {}),
+    ...(selected ? { selected: { mapping_id: selected.mapping_id, label: selected.labels.en, status: selected.status, table: `${source(selected)?.schema}.${source(selected)?.table}`, identifiers: identifiers(selected), values: frozenValues(selected), ...(selected.definition.unit ? { unit: selected.definition.unit } : {}), ...(awaitingClinicianReview(selected) ? { awaiting_clinician_review: true as const } : {}) } } : {}),
     candidates: variable.candidates.slice(0, 3).map(({ mapping }) => ({ mapping_id: mapping.mapping_id, label: mapping.labels.en, table: `${mapping.sources[0]?.schema}.${mapping.sources[0]?.table}`, status: mapping.status })),
     ...(variable.reason ? { reason: variable.reason } : {}),
+    ...(variable.qualifier_gap ? { qualifier_gap: { written: variable.qualifier_gap.written, concept: variable.qualifier_gap.concept, uncovered: variable.qualifier_gap.uncovered, ...(variable.qualifier_gap.default_reading ? { default_reading: variable.qualifier_gap.default_reading } : {}) } } : {}),
   };
 });
 
@@ -274,13 +283,35 @@ const groupContinuous = (cohort: LocalExecutionGraphResult, column: string, labe
  * A continuous grouping variable ("by age group") or effect modifier ("differ by age") is compared in groups: age
  * uses the bands 18-44, 45-64, 65-79 and 80+; any other variable uses quartiles. Returns new rows and the report note.
  */
-export const applyGrouping = (frame: StudyFrame, cohort: LocalExecutionGraphResult, modifierColumn?: string): { cohort: LocalExecutionGraphResult; note?: { en: string; zh: string } } => {
+export const applyGrouping = (frame: StudyFrame, cohort: LocalExecutionGraphResult, modifierColumn?: string, spec?: StudySpec): { cohort: LocalExecutionGraphResult; note?: { en: string; zh: string } } => {
   const columns = cohort.columns ?? [];
   // A description grouped by a continuous variable ("按年龄段描述") describes the same bands or quartiles.
   const target = frame.study_type === "group_comparison" || frame.study_type === "descriptive" ? columns.find(({ role }) => role === "exposure")
     : frame.study_type === "effect_modification" && modifierColumn ? columns.find(({ column }) => column === modifierColumn) : undefined;
   if (!target) return { cohort };
+  // Groups the researcher stated are used as stated (bounds already in MIMIC's unit); otherwise age bands or quartiles.
+  const variable = target.role === "exposure" ? spec?.exposure_or_predictors?.find(({ role }) => role === "exposure")
+    : spec?.covariates?.find(({ name }) => name.toLowerCase() === target.requested_label.toLowerCase());
+  if (variable?.contrast?.kind === "stated_groups") return groupStated(cohort, target.column, target.requested_label, variable.contrast.groups, frame.study_type === "descriptive");
   return groupContinuous(cohort, target.column, target.requested_label, frame.study_type === "descriptive") ?? { cohort };
+};
+
+/** Groups a column into the researcher's stated groups: a value goes to the first group whose bounds hold it; one outside all is missing. */
+export const groupStated = (cohort: LocalExecutionGraphResult, column: string, label: string, groups: StatedGroup[], described = false): { cohort: LocalExecutionGraphResult; note: { en: string; zh: string } } => {
+  const holds = (group: StatedGroup, value: number): boolean =>
+    (group.lower === undefined || (group.lower_inclusive ? value >= group.lower : value > group.lower)) && (group.upper === undefined || (group.upper_inclusive ? value <= group.upper : value < group.upper));
+  let outside = 0;
+  const rows = cohort.rows.map((row) => {
+    const raw = row[column];
+    if (raw === null || raw === undefined || raw === "" || !Number.isFinite(Number(raw))) return row;
+    const group = groups.find((candidate) => holds(candidate, Number(raw)));
+    if (group) return { ...row, [column]: group.label };
+    outside += 1; const { [column]: _dropped, ...rest } = row; return rest as typeof row;
+  });
+  const names = groups.map(({ label: group }) => group).join(", ");
+  const verb = described ? { en: "described", zh: "描述" } : { en: "compared", zh: "比较" };
+  const gap = outside ? { en: ` ${outside} value(s) fell in none of the groups and are treated as missing.`, zh: `另有 ${outside} 个值不属于任何一组，按缺失处理。` } : { en: "", zh: "" };
+  return { cohort: { ...cohort, rows }, note: { en: `${label} is ${verb.en} in the groups stated in the question: ${names}.${gap.en}`, zh: `${label}按问题中给出的分组${verb.zh}：${names}。${gap.zh}` } };
 };
 
 /** The variable a column holds: its mapping read with its summary (columns of one mapping with one summary hold the same values). */
@@ -320,6 +351,12 @@ export const methodConfigFor = (plan: CompiledStudyPlan, cohort: LocalExecutionG
   const predictors = columns.filter(({ role }) => role === "predictor").map(({ column }) => column);
   const exposureVariable = plan.study_spec.exposure_or_predictors?.find(({ role }) => role === "exposure");
   const groupLabel = exposureVariable?.definition?.kind === "any" ? plan.study_spec.estimand?.exposure_contrast : undefined;
+  // A cut-off exposure's groups are named by the cut-off (both sides), not "<name>" and "no <name>". ASCII, as all labels sent to R.
+  const cut = exposureVariable?.contrast?.kind === "threshold" ? exposureVariable.contrast : undefined;
+  const COMPLEMENT = { lt: [" < ", " >= "], lte: [" <= ", " > "], gt: [" > ", " <= "], gte: [" >= ", " < "] } as const;
+  const sides = cut && cut.operator in COMPLEMENT ? COMPLEMENT[cut.operator as keyof typeof COMPLEMENT] : undefined;
+  const cutName = exposureVariable?.name ?? "exposure"; const cutValue = cut ? `${cut.value}${cut.unit ? ` ${cut.unit}` : ""}` : "";
+  const groupLabels = sides ? { exposed: `${cutName}${sides[0]}${cutValue}`, unexposed: `${cutName}${sides[1]}${cutValue}` } : undefined;
   return {
     method_id: methodId, outcome_type: outcomeTypeOf(plan),
     // A modifier is also adjusted for in the main-effect models.
@@ -329,6 +366,8 @@ export const methodConfigFor = (plan: CompiledStudyPlan, cohort: LocalExecutionG
     ...(characteristics.length ? { characteristics } : {}),
     // An exposure written as a group of drugs is labelled as the comparison, not by its last drug.
     labels: Object.fromEntries(columns.map(({ column, requested_label }) => [column, column === "exposure" && plan.roles.ratio ? plan.roles.ratio.label : column === "exposure" && plan.roles.formula ? plan.roles.formula.label : column === "exposure" && groupLabel ? groupLabel : requested_label])),
+    ...(groupLabels ? { group_labels: groupLabels } : {}),
+    ...(exposureVariable?.contrast?.kind === "stated_groups" ? { group_order: exposureVariable.contrast.groups.map(({ label }) => label) } : {}),
     time_unit: "days",
   };
 };
@@ -377,8 +416,96 @@ export const executePlan = async (plan: CompiledStudyPlan, frame: StudyFrame, de
   return prepared.kind === "prepared" ? runPreparedPlan(prepared.study_spec ? { ...plan, study_spec: prepared.study_spec } : plan, frame, prepared, dependencies) : prepared;
 };
 
+const MEASURED_CATEGORIES = new Set(["laboratory", "vital_sign", "score"]);
+const FEW_LEVELS = 12;
+/**
+ * A measured value (a laboratory value, a vital sign, a score or stage) is compared by its value, never as "any recorded". The framing
+ * decides presence before mapping, from the model's reading of the words; "by KDIGO stage" read as a condition became stage recorded
+ * yes/no, which silently answered "AKI or not". Once mapping shows the variable is measured, the comparison uses its value: a score
+ * with a few levels (stages 1-3, GCS) in its levels, any other measured value as recorded. A description has to group patients, so a
+ * measured value with many levels stops it with a request for the groups instead of grouping on each distinct value.
+ */
+export const measuredNotPresence = (spec: StudySpec, review: StudyVariableMappingReview): { spec: StudySpec; notes: string[]; problems: Array<{ en: string; zh: string }> } => {
+  const notes: string[] = []; const problems: Array<{ en: string; zh: string }> = [];
+  const describing = Boolean(spec.characteristics?.length);
+  const variable = (item: StudyVariable): StudyVariable => {
+    if (item.contrast?.kind !== "binary_presence") return item;
+    const mapping = review.variables.find((entry) => entry.status === "resolved" && (item.definition?.condition_id ? entry.condition_id === item.definition.condition_id : entry.requested_term.toLowerCase() === item.name.toLowerCase()))?.candidates[0]?.mapping;
+    if (!mapping || !MEASURED_CATEGORIES.has(mapping.category) || !["continuous", "count"].includes(mapping.value_type)) return item;
+    const range = mapping.definition.valid_range;
+    const fewLevels = mapping.category === "score" && range?.min !== undefined && range.max !== undefined && range.max - range.min <= FEW_LEVELS;
+    if (describing && !fewLevels) {
+      problems.push({
+        en: `“${item.name}” is a measured value (${mapping.labels.en}), so the patients cannot be grouped by whether it was recorded. State the groups in the question, for example “按${item.name}分组（<a、a–b、>b）” or “by ${item.name} (<a, a-b, >b)”.`,
+        zh: `“${item.name}”是测量值（${mapping.labels.zh ?? mapping.labels.en}），不能按“是否有记录”分组。请在问题中写明分组，例如“按${item.name}分组（<a、a–b、>b）”。`,
+      });
+      return item;
+    }
+    const { aggregation: _any, ...rest } = item;
+    notes.push(`“${item.name}” is a measured value (${mapping.labels.en}), so it is compared by its ${fewLevels ? "levels" : "value"}, not by whether it was recorded. （“${item.name}”是测量值，按${fewLevels ? "各级别" : "数值"}比较，而不是按是否有记录。）`);
+    return { ...rest, operational_definition: `${mapping.labels.en} within the first 24 hours after the index time, ${fewLevels ? "compared in its levels" : "as recorded"} (summarised as its variable definition specifies).`, contrast: { kind: "as_recorded" } };
+  };
+  const exposures = spec.exposure_or_predictors?.map(variable);
+  if (!notes.length) return { spec, notes, problems };
+  return { spec: { ...spec, ...(exposures ? { exposure_or_predictors: exposures } : {}), assumptions: [...(spec.assumptions ?? []), ...notes] }, notes, problems };
+};
+
 /** Maps a plan's variables and freezes its execution manifest without reading patient data. */
 /** `accepted`: variables (role and term, see acceptKey) whose broader concept the researcher accepted although it does not carry every word of the term. */
+/**
+ * Cut-offs are compared with the values MIMIC-IV records, so one written in another unit ("血镁<0.7 mmol/L"; MIMIC records mg/dL) is
+ * converted first, and the plan says so. A unit that cannot be converted, or a number without a unit that is implausible in MIMIC's unit,
+ * stops the plan with the reason instead of silently putting every patient on one side of the cut-off.
+ */
+export const convertCutOffs = (spec: StudySpec, review: StudyVariableMappingReview, computed?: { label: string }): { spec: StudySpec; notes: string[]; problems: Array<{ en: string; zh: string }> } => {
+  const mappingOf = (conditionId: string | undefined, role: string, name: string) => review.variables.find((variable) => variable.status === "resolved" && (conditionId ? variable.condition_id === conditionId : variable.role === role && variable.requested_term.toLowerCase() === name.toLowerCase()))?.candidates[0]?.mapping;
+  const notes: string[] = []; const problems: Array<{ en: string; zh: string }> = [];
+  // A computed exposure (eosinophil count from WBC and eosinophil %) is judged by what it is, not by its first part's mapping.
+  const subjectOf = (mapping: NonNullable<ReturnType<typeof mappingOf>>, role?: string) => computed && role === "exposure" ? { label: computed.label } : { concept_id: mapping.concept_id, label: mapping.labels.en };
+  // The unit the converted value is in (MIMIC-IV's for that analyte), so the plan never shows a converted number with the written unit.
+  let convertedUnit = "";
+  const convertValues = (mapping: ReturnType<typeof mappingOf>, values: number[], unit: string | undefined, role?: string): ((value: number) => number) | undefined => {
+    if (!mapping || !values.length) return undefined;
+    const subject = subjectOf(mapping, role);
+    const conversion = cutOffConversion(subject, values, unit);
+    if (conversion.status === "problem") { problems.push(conversion.note); return undefined; }
+    if (conversion.status !== "converted") return undefined;
+    const note = conversionNote({ label: subject.label }, conversion, values); notes.push(`${note.en} （${note.zh}）`);
+    convertedUnit = conversion.unit;
+    return conversion.convert;
+  };
+  const variable = (item: StudyVariable): StudyVariable => {
+    const contrast = item.contrast; const mapping = () => mappingOf(item.definition?.condition_id, item.role, item.name);
+    if (contrast?.kind === "threshold") {
+      const convert = convertValues(mapping(), [contrast.value], contrast.unit, item.role);
+      return convert ? { ...item, contrast: { ...contrast, value: convert(contrast.value), unit: convertedUnit } } : item;
+    }
+    if (contrast?.kind === "stated_groups") {
+      const bounds = contrast.groups.flatMap(({ lower, upper }) => [lower, upper].filter((value): value is number => value !== undefined));
+      const convert = convertValues(mapping(), bounds, contrast.unit, item.role);
+      if (!convert) return item;
+      // Labels keep the researcher's numbers; the bounds are what the data are compared with.
+      return { ...item, contrast: { ...contrast, unit: convertedUnit, groups: contrast.groups.map((group) => ({ ...group, ...(group.lower !== undefined ? { lower: convert(group.lower) } : {}), ...(group.upper !== undefined ? { upper: convert(group.upper) } : {}) })) } };
+    }
+    return item;
+  };
+  const condition = (item: StudyCondition): StudyCondition => {
+    if (item.kind === "all" || item.kind === "any") return { ...item, operands: item.operands.map(condition) };
+    if (item.kind === "not") return { ...item, operand: condition(item.operand) };
+    if (item.kind !== "numeric_comparison") return item;
+    const convert = convertValues(mappingOf(item.condition_id, "population", item.concept), [item.value], item.unit);
+    return convert ? { ...item, value: convert(item.value), unit: convertedUnit } : item;
+  };
+  const next: StudySpec = {
+    ...spec,
+    ...(spec.population?.criteria ? { population: { ...spec.population, criteria: condition(spec.population.criteria) } } : {}),
+    ...(spec.exposure_or_predictors ? { exposure_or_predictors: spec.exposure_or_predictors.map(variable) } : {}),
+    ...(spec.outcome ? { outcome: variable(spec.outcome) } : {}),
+    ...(spec.covariates ? { covariates: spec.covariates.map(variable) } : {}),
+  };
+  return { spec: notes.length ? { ...next, assumptions: [...(next.assumptions ?? []), ...notes] } : spec, notes, problems };
+};
+
 export const preparePlan = async (plan: CompiledStudyPlan, dependencies: Pick<PlanExecutionDependencies, "mapping" | "catalog" | "on_stage">, accepted?: ReadonlySet<string>): Promise<PreparedPlan | (PlanOutcome & { kind?: undefined })> => {
   const { blocked, stage } = planHelpers(plan, dependencies);
   stage("mapping", "started");
@@ -389,21 +516,31 @@ export const preparePlan = async (plan: CompiledStudyPlan, dependencies: Pick<Pl
     summary: { ...reviewed.summary, resolved: variables.filter(({ status }) => status === "resolved").length, needs_confirmation: variables.filter(({ status }) => status === "needs_confirmation").length } };
   // Optional adjustment variables (illness severity) that cannot be mapped are left out instead of blocking the plan.
   const optional = new Set((plan.roles.severity ?? []).map((name) => name.toLowerCase()));
-  const droppable = assessed.variables.filter((variable) => variable.role === "covariate" && variable.status !== "resolved" && optional.has(variable.requested_term.toLowerCase()));
-  const dropped = [...new Set(droppable.map(({ requested_term }) => requested_term))];
+  // A description's characteristic that cannot be found is left out with a note, so long as another characteristic remains: one
+  // unknown name stopped the whole description before.
+  const characteristic = (variable: { condition_id?: string | undefined }): boolean => Boolean(variable.condition_id?.startsWith("characteristic."));
+  const missingCharacteristics = assessed.variables.filter((variable) => characteristic(variable) && variable.status !== "resolved");
+  const keptCharacteristics = assessed.variables.filter((variable) => characteristic(variable) && variable.status === "resolved");
+  const droppableCharacteristics = keptCharacteristics.length ? missingCharacteristics : [];
+  const droppable = [...assessed.variables.filter((variable) => variable.role === "covariate" && variable.status !== "resolved" && !characteristic(variable) && optional.has(variable.requested_term.toLowerCase())), ...droppableCharacteristics];
+  const dropped = [...new Set(droppable.filter((variable) => !characteristic(variable)).map(({ requested_term }) => requested_term))];
+  const droppedCharacteristics = [...new Set(droppableCharacteristics.map(({ requested_term }) => requested_term))];
   // A drug listed among the levels of the comparison that has no record in MIMIC-IV is left out of the population, with a note;
   // the plan of that drug itself stays blocked. Without this one absent drug would block every plan of the question.
   const absent = assessed.variables.filter((variable) => variable.role === "population" && variable.status === "unmapped" && /^population\.(?:level|exposed|comparator)(?:_b)?\d+$/u.test(variable.condition_id ?? ""));
   const absentIds = new Set(absent.map(({ condition_id }) => condition_id!));
   const absentNames = [...new Set(absent.map(({ requested_term }) => requested_term))];
   const withoutAbsent = (variables: typeof assessed.variables) => variables.filter((variable) => !absent.includes(variable));
-  const review = dropped.length || absent.length ? { ...assessed, variables: withoutAbsent(assessed.variables.filter((variable) => !droppable.includes(variable))) } : assessed;
+  const review = dropped.length || droppedCharacteristics.length || absent.length ? { ...assessed, variables: withoutAbsent(assessed.variables.filter((variable) => !droppable.includes(variable))) } : assessed;
   const populationCriteria = plan.study_spec.population?.criteria;
   const prunedCriteria = absent.length && populationCriteria ? pruneConditions(populationCriteria, absentIds) : populationCriteria;
   const pruneNote = absentNames.length ? [`${absentNames.join(", ")} has no record in MIMIC-IV and is left out of the comparison.`] : [];
-  const studySpec = absent.length && !dropped.length ? { ...plan.study_spec, ...(prunedCriteria && plan.study_spec.population ? { population: { ...plan.study_spec.population, criteria: prunedCriteria } } : {}), assumptions: [...(plan.study_spec.assumptions ?? []), ...pruneNote] }
+  const severitySpec = absent.length && !dropped.length ? { ...plan.study_spec, ...(prunedCriteria && plan.study_spec.population ? { population: { ...plan.study_spec.population, criteria: prunedCriteria } } : {}), assumptions: [...(plan.study_spec.assumptions ?? []), ...pruneNote] }
     : dropped.length ? { ...plan.study_spec, ...(absent.length && prunedCriteria && plan.study_spec.population ? { population: { ...plan.study_spec.population, criteria: prunedCriteria } } : {}), covariates: (plan.study_spec.covariates ?? []).filter(({ name }) => !dropped.some((term) => term.toLowerCase() === name.toLowerCase())),
     assumptions: [...(plan.study_spec.assumptions ?? []), ...pruneNote, `Severity variable(s) ${dropped.join(", ")} could not be mapped to MIMIC-IV and are not used.`] } : plan.study_spec;
+  const droppedIds = new Set(droppableCharacteristics.map(({ condition_id }) => condition_id));
+  const studySpec = droppedCharacteristics.length ? { ...severitySpec, characteristics: (severitySpec.characteristics ?? []).filter(({ definition }) => !droppedIds.has(definition?.condition_id)),
+    assumptions: [...(severitySpec.assumptions ?? []), `Not described because MIMIC-IV has no matching variable: ${droppedCharacteristics.join(", ")}. The other characteristics are described. （以下特征在 MIMIC-IV 中找不到对应变量，未描述：${droppedCharacteristics.join("、")}；其余特征照常描述。）`] } : severitySpec;
   const mapping = summarizeMapping(review);
   stage("mapping", "finished", `${mapping.filter(({ status }) => status === "resolved").length}/${mapping.length} variables resolved`);
   const unresolved = mapping.filter(({ status }) => status !== "resolved");
@@ -416,6 +553,17 @@ export const preparePlan = async (plan: CompiledStudyPlan, dependencies: Pick<Pl
       },
     })), { mapping });
   }
+
+  // Cut-offs in another unit than MIMIC-IV records are converted (and stated) before the manifest freezes them.
+  const units = convertCutOffs(studySpec, review, plan.roles.formula ? { label: plan.roles.formula.label } : plan.roles.ratio ? { label: plan.roles.ratio.label } : undefined);
+  if (units.problems.length) {
+    return blocked("mapping", units.problems.map((problem) => ({ stage: "mapping", code: "CUT_OFF_UNIT", message: problem })), { mapping });
+  }
+  const measured = measuredNotPresence(units.spec, review);
+  if (measured.problems.length) {
+    return blocked("mapping", measured.problems.map((problem) => ({ stage: "mapping", code: "MEASURED_GROUPS_NEEDED", message: problem })), { mapping });
+  }
+  const convertedSpec = measured.spec;
 
   const repeated = outcomeIsPopulation(mapping.filter(({ characteristic }) => !characteristic));
   if (repeated) {
@@ -436,12 +584,12 @@ export const preparePlan = async (plan: CompiledStudyPlan, dependencies: Pick<Pl
     } }], { mapping });
   }
 
-  const manifest = compileExecutionManifest({ study: studySpec, mapping: review, catalog: dependencies.catalog, allowDatabaseVerified: true });
+  const manifest = compileExecutionManifest({ study: convertedSpec, mapping: review, catalog: dependencies.catalog, allowDatabaseVerified: true });
   if (manifest.status !== "ready") {
     return blocked("manifest", manifest.blockers.map((blocker) => ({ stage: "manifest", code: blocker.code, message: { en: blocker.message, zh: `执行清单无法生成：${blocker.message}` } })), { mapping, manifest: { manifest_id: manifest.manifest_id, status: manifest.status } });
   }
 
-  return { kind: "prepared", mapping, manifest, ...(dropped.length ? { study_spec: studySpec, dropped } : {}) };
+  return { kind: "prepared", mapping, manifest, ...(dropped.length ? { dropped } : {}), ...(dropped.length || droppedCharacteristics.length || units.notes.length || measured.notes.length ? { study_spec: convertedSpec } : {}) };
 };
 
 /**
@@ -465,7 +613,7 @@ export const runPreparedPlan = async (plan: CompiledStudyPlan, frame: StudyFrame
   const base0 = { ...helpers.base, ...(manifest.score_exclusions?.length ? { score_exclusions: manifest.score_exclusions } : {}) };
   stage("cohort", "started", `${manifest.sources.length} MIMIC tables`);
   const extracted = applyRatioExposure(plan, await dependencies.runner.run(dependencies.archive_path, manifest));
-  const grouped = applyGrouping(frame, extracted, frame.study_type === "effect_modification" ? methodConfigFor(plan, extracted, "probe").modifier : undefined);
+  const grouped = applyGrouping(frame, extracted, frame.study_type === "effect_modification" ? methodConfigFor(plan, extracted, "probe").modifier : undefined, plan.study_spec);
   const cohort = grouped.cohort;
   const base = { ...base0, ...(grouped.note ? { design_notes: [grouped.note] } : {}) };
   stage("cohort", "finished", `${cohort.rows.length} analysis rows`);

@@ -109,7 +109,7 @@ function RunRow({ run, active, onSelect, onDeleted }: { run: QuestionRunRecord; 
       >
         <div className="line-clamp-2 font-medium text-foreground">{run.question}</div>
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-          <StatusBadge status={run.status} stalled={run.live?.stalled} noResult={ranWithNoResult(run)} />
+          <StatusBadge status={run.status} stalled={run.live?.stalled} noResult={ranWithNoResult(run)} openQuestions={run.open_questions} />
           <span>{localTime(run.created_at)}</span>
           {run.source === "command_line" && <span>· {t.commandLine}</span>}
         </div>

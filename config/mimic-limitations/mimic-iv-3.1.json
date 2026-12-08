@@ -1,8 +1,8 @@
 {
   "schema_version": "1.0.0",
-  "knowledge_version": "1.8.0",
+  "knowledge_version": "1.10.0",
   "data_source": "MIMIC-IV 3.1 (hosp and icu modules)",
-  "provenance": "Written for this project from MIMIC-IV documentation and aggregate/metadata checks of the local 3.1 archive on 2026-09-23 (module list, omr result names, d_items labels, count of non-empty patients.dod). No patient-level data.",
+  "provenance": "Written for this project from MIMIC-IV documentation and aggregate/metadata checks of the local 3.1 archive on 2026-09-23 (module list, omr result names, d_items labels, count of non-empty patients.dod). No patient-level data. 1.9.0 (2026-11-26): no_echo_measurements refuses a measured ejection fraction only; HFpEF and HFrEF are defined as coded diastolic and systolic heart failure in the concept pack.",
   "entries": [
     {
       "id": "single_center",
@@ -328,8 +328,8 @@
         ]
       },
       "statement": {
-        "en": "Echocardiography measurements such as the ejection fraction are not recorded as structured data in MIMIC-IV, so they cannot define a group or an outcome. Heart failure can be studied by its diagnosis codes, without the ejection-fraction type.",
-        "zh": "射血分数等超声心动图指标在 MIMIC-IV 中没有结构化记录，无法用来分组或作结局；心力衰竭可按诊断编码研究，但不能区分射血分数类型。"
+        "en": "Echocardiography measurements such as the ejection fraction are not recorded as structured data in MIMIC-IV, so a measured value cannot define a group or an outcome. The heart-failure type is coded, so HFpEF and HFrEF are studied as coded diastolic and systolic heart failure (ICD-9 428.3x/428.2x, ICD-10 I50.3x/I50.2x), not by a measured ejection fraction.",
+        "zh": "射血分数等超声心动图指标在 MIMIC-IV 中没有结构化记录，实测值无法用来分组或作结局。心衰类型有诊断编码，因此射血分数保留型/降低型心衰按编码的舒张性/收缩性心衰研究（ICD-9 428.3x/428.2x，ICD-10 I50.3x/I50.2x），而不是按实测射血分数。"
       },
       "frame_rule": {
         "action": "not_answerable",
@@ -347,6 +347,20 @@
           "射血分数",
           "超声心动",
           "心脏彩超"
+        ],
+        "except_keywords": [
+          "hfpef",
+          "hfref",
+          "preserved ejection fraction",
+          "reduced ejection fraction",
+          "diastolic heart failure",
+          "systolic heart failure",
+          "保留型心",
+          "降低型心",
+          "保留的心",
+          "降低的心",
+          "舒张性心",
+          "收缩性心"
         ]
       }
     },
@@ -806,6 +820,35 @@
           "急诊就诊",
           "分诊"
         ]
+      }
+    },
+    {
+      "id": "icu_death",
+      "applies_to": {
+        "keywords": [
+          "ICU mortality",
+          "ICU death",
+          "death in the ICU",
+          "intensive care unit mortality",
+          "ICU死亡",
+          "ICU死亡率",
+          "ICU内死亡",
+          "ICU病死率",
+          "重症监护病房死亡"
+        ]
+      },
+      "statement": {
+        "en": "The platform has no separate ICU-death outcome: death before ICU discharge is not derived from the stay times.",
+        "zh": "平台没有单独的 ICU 内死亡结局：未按 ICU 出科时间区分 ICU 内死亡。"
+      },
+      "proxy": {
+        "en": "In-hospital death is the closest available outcome; it also counts deaths after transfer out of the ICU in the same admission, so it is somewhat more frequent than ICU death.",
+        "zh": "最接近的可用结局为院内死亡；它也计入同次住院转出 ICU 后的死亡，因此略高于 ICU 内死亡。"
+      },
+      "outcome_rule": {
+        "action": "substitute",
+        "concept_en": "In-hospital mortality",
+        "concept_zh": "院内死亡"
       }
     }
   ]

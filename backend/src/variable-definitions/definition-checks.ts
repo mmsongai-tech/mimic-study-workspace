@@ -1,3 +1,4 @@
+import { formatCount } from "../small-counts/index.js";
 import type { DictionaryIndex } from "./dictionary-index.js";
 import { DEFINITION_ID, type VariableDefinition } from "./variable-definition.js";
 import { parseFormula } from "./formula-expression.js";
@@ -51,12 +52,12 @@ export const checkDefinition = (definition: VariableDefinition, input: { index: 
   if (hasSources) {
     add("items_exist", missing.length ? "error" : "ok", missing.length ? `Not found in the archive, or never recorded in it: ${missing.join("; ")}.` : `All ${itemHits.length} items exist in the dictionaries.`);
     facts.rows = itemHits.reduce((sum, hit) => sum + hit.rows, 0); facts.admissions = Math.max(0, ...itemHits.map((hit) => hit.admissions)); facts.item_labels = itemHits.map((hit) => hit.label).slice(0, 12);
-    add("counts", facts.rows === 0 ? "error" : "ok", facts.rows === 0 ? "No row in the archive carries these items." : `At least ${facts.admissions.toLocaleString("en-US")} admissions and ${facts.rows.toLocaleString("en-US")} rows carry them.`);
+    add("counts", facts.rows === 0 ? "error" : "ok", facts.rows === 0 ? "No row in the archive carries these items." : `At least ${formatCount(facts.admissions)} admissions and ${formatCount(facts.rows)} rows carry them.`);
     const main = [...itemHits].sort((a, b) => b.rows - a.rows)[0];
     if (main?.median !== undefined) {
       Object.assign(facts, { median: main.median, p01: main.p01, p99: main.p99, units: main.units });
       const range = definition.items?.valid_range; const notes: string[] = [];
-      if (main.units && main.units.length > 1 && main.units[1]![1] / (main.units[0]![1] + main.units[1]![1]) > 0.1) notes.push(`more than one unit is in use (${main.units.slice(0, 3).map(([unit, count]) => `${unit} ${count}`).join(", ")}); values in different units cannot be mixed`);
+      if (main.units && main.units.length > 1 && main.units[1]![1] / (main.units[0]![1] + main.units[1]![1]) > 0.1) notes.push(`more than one unit is in use (${main.units.slice(0, 3).map(([unit, count]) => `${unit} ${formatCount(count)}`).join(", ")}); values in different units cannot be mixed`);
       if (range?.min !== undefined && main.p01! < range.min || range?.max !== undefined && main.p99! > range.max) notes.push("the 1st–99th percentile range reaches outside the valid range you gave");
       add("distribution", notes.length ? "warning" : "ok", `Median ${main.median}, 1st–99th percentile ${main.p01}–${main.p99}${notes.length ? `; ${notes.join("; ")}` : ""}.`);
     } else add("distribution", "ok", "No numeric distribution applies to this variable.");

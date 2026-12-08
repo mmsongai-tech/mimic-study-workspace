@@ -2,7 +2,7 @@
 
 ## 中文
 
-**MIMIC 研究工作台**是一个在您自己电脑上运行的临床研究工具：用中文或英文提出研究问题，确认分析计划后，它在您自己的 MIMIC-IV 数据上完成分析并生成报告。AI 模型在本机运行，数据不会离开您的电脑。这是研究原型，结果不能用于临床决策。
+**MIMIC 研究工作台**是一个在您自己电脑上运行的临床研究工具：用中文或英文提出研究问题，它自动制定分析计划，在您自己的 MIMIC-IV 数据上完成分析并生成报告；只有拿不准时才会停下来问您。AI 模型在本机运行，数据不会离开您的电脑。这是研究原型，结果不能用于临床决策。
 
 **谁可以用：** 只有本人持有 PhysioNet 授权、可以使用 MIMIC-IV 的人。授权按人计算，不能借给别人。本软件不含任何 MIMIC 数据。
 
@@ -26,6 +26,12 @@
 - Mac：https://github.com/mmsongai-tech/mimic-study-workspace/blob/main/docs/client-guide/macos.md
 - Windows：https://github.com/mmsongai-tech/mimic-study-workspace/blob/main/docs/client-guide/windows.md
 
+**推荐：请 AI 编程助手陪您安装。** AI 编程助手是在您电脑上读说明、替您运行命令的 AI 程序，例如 OpenAI 的 Codex（需要 ChatGPT 账号）。我们用 Codex 试过：只告诉它本仓库链接和数据文件的位置，它就能按指南运行命令，出错时和您一起看错误信息。这类助手是在线 AI，会把读到的文字发送到提供它的公司的服务器，所以只能让它读本平台的代码、文档和错误文字，不能让它碰数据、结果、报告或截图。做法见指南里“推荐：请 AI 编程助手陪您安装”一节：先放好数据文件、解压安装包，再在安装包的 `source` 文件夹里打开助手，把那一节的提示词复制给它。这些保护数据的做法还没有和任何助手一起测试过。
+
+**从旧版本升级：** 下载新安装包，解压到新的文件夹，然后按指南把“一条命令完成安装”那一步的整条命令（含 BUILD_DERIVED=1）运行一次。如果新版本更新了诊断定义或衍生变量层的格式，它会自动重建 MIMIC 数据文件旁边的衍生变量层（约 10–30 分钟），旧文件改名保留，不会删除。
+
+**这个版本有什么变化：** 见 https://github.com/mmsongai-tech/mimic-study-workspace/blob/main/docs/client-guide/CHANGES.md
+
 **数据规则：**
 
 - MIMIC 数据、平台的结果、报告和结果截图只能给同样持有 PhysioNet 授权的人看；不要上传到在线 AI（ChatGPT、Kimi、豆包、DeepSeek 等）、网盘或群聊。
@@ -39,7 +45,7 @@
 
 ## English
 
-**MIMIC Study Workspace** is a clinical research tool that runs on your own computer: ask a research question in Chinese or English, confirm the analysis plan, and it runs the analysis on your own copy of MIMIC-IV and writes a report. The AI model runs locally and no data leaves your computer. It is a research prototype; results must not be used for clinical decisions.
+**MIMIC Study Workspace** is a clinical research tool that runs on your own computer: ask a research question in Chinese or English and it plans the analysis, runs it on your own copy of MIMIC-IV and writes a report, stopping to ask you only where it is not sure. The AI model runs locally and no data leaves your computer. It is a research prototype; results must not be used for clinical decisions.
 
 **Who may use it:** only people who personally hold PhysioNet credentialed access to MIMIC-IV. Access is per person and cannot be shared. This software contains no MIMIC data.
 
@@ -62,6 +68,12 @@
 
 - Mac: https://github.com/mmsongai-tech/mimic-study-workspace/blob/main/docs/client-guide/macos.md
 - Windows: https://github.com/mmsongai-tech/mimic-study-workspace/blob/main/docs/client-guide/windows.md
+
+**Recommended: let an AI coding assistant guide the installation.** An AI coding assistant is an AI program on your computer that reads instructions and runs commands for you, for example OpenAI's Codex (needs a ChatGPT account). We tried this with Codex: given only this repository's link and the location of the data file, it can run the guide's commands and read error messages with you. Such assistants are online AI and send what they read to their company's servers, so let one read only the platform's code, documents and error text, never data, results, reports or screenshots. How to do it is in the guide's section "Recommended: let an AI coding assistant guide the installation": place the data file and unzip the package first, then open the assistant in the package's `source` folder and copy that section's prompt into it. These data safeguards have not yet been tested with any assistant.
+
+**Upgrading from an earlier version:** download the new package, unzip it into a new folder, and run the whole command of the guide's "Install with one command" step once (including BUILD_DERIVED=1). When a new version changes the diagnosis definitions or the format of the derived-variable layer, this rebuilds the derived-variable layer next to the MIMIC data file (about 10–30 minutes) and keeps the old file under another name; nothing is deleted.
+
+**What changed in this version:** see https://github.com/mmsongai-tech/mimic-study-workspace/blob/main/docs/client-guide/CHANGES.md
 
 **Data rules:**
 

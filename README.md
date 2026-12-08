@@ -9,6 +9,7 @@
 - AI 模型在本机运行（Ollama）。
 - 数据不会离开您的电脑。
 - 平台不调用任何在线 AI 服务。
+- 如果您请 AI 编程助手帮忙安装（见下文）：平台本身仍然不往外发送任何东西，但助手是在线 AI，请遵守那一节的规则。
 
 **谁可以用：** 只有本人持有 PhysioNet 授权、可以使用 MIMIC-IV 的人。本仓库**不含任何 MIMIC 数据**，您需要自备从 PhysioNet 下载的 `mimic-iv-3.1.zip`。
 
@@ -29,9 +30,18 @@
 
 请从 GitHub 的 **Releases（发布）页**下载对应系统的安装包（https://github.com/mmsongai-tech/mimic-study-workspace/releases/latest ，不需要 GitHub 账号），不要使用绿色的 Code 按钮。发布页上写明了要下载哪个文件、要准备什么。
 
+### 推荐：请 AI 编程助手陪您安装
+
+我们推荐这样安装。**AI 编程助手**是在您电脑上读说明、替您运行命令的 AI 程序，例如 OpenAI 的 Codex（需要 ChatGPT 账号，可能要付费）；在中国大陆可能无法直接使用，国内的同类工具也是在线 AI，规则相同。我们用 Codex 试过：只告诉它本仓库链接（https://github.com/mmsongai-tech/mimic-study-workspace ）和 MIMIC 数据文件的位置，它就陪我们走完了整个安装：按指南运行命令，出错时一起看错误信息。指南里保护数据的做法和提示词是之后加上的，还没有和任何助手一起测试过。
+
+- **这类助手也是在线 AI：** 它会把读到的文字发送到提供它的公司的服务器上，而 PhysioNet 的数据使用协议不允许把 MIMIC 数据发给这类服务。**助手读到什么，由您负责。**
+- **批准命令管不住读文件：** 助手请您批准的，通常只是运行命令和修改文件；读文件一般不先问您，Codex 默认还会直接运行命令。真正保护数据的，是助手遵守本平台给它的规则，以及您在哪个文件夹里打开它。
+- **怎么做：** 先按指南放好数据文件、解压安装包，再在安装包的 `source` 文件夹里打开助手（不要在个人文件夹或 `mimic` 文件夹里打开），把指南里“推荐：请 AI 编程助手陪您安装”一节的提示词复制给它。
+- 启动工作台、提问和看结果由您自己做；分析结果不要交给任何在线 AI 工具（见下面的“数据规则”）。
+
 ### 可以问的问题
 
-本版本接受六类问题。提问页上有每一类的填空格式：
+本版本接受七类问题。提问页上有每一类的填空格式：
 
 | 类型 | 例如 |
 |---|---|
@@ -39,10 +49,13 @@
 | 药物 A vs 药物 B | 在【人群】中，使用【药物 A】与使用【药物 B】相比，【结局】有何差异？ |
 | 指标与结局 | 在【人群】中，【化验值、生命体征或评分】与【结局】有何关联？ |
 | 指标的变化 | 在【人群】中，使用【药物】后【指标】在【时间段】内的变化，与不使用相比有何不同？ |
+| 性别或亚组差异 | 在【人群】中，使用【药物】与不使用相比，对【结局】的效果是否因【性别，或是否合并某病】而不同？ |
 | 预测 | 在【人群】中，能否用【预测因素】预测【结局】？ |
 | 描述 | 描述【人群】的【特征】，（如需分组）按【分组】分组。 |
 
-**本版本暂不支持：** 剂量-反应、亚组或性别是否改变疗效（交互作用）、中介分析。
+**性别或亚组差异：** 平台在每个性别（或有无某病）内分别估计疗效，并检验两者是否不同（交互作用 P 值）。
+
+**本版本暂不支持：** 剂量-反应、中介分析。问题中含有这些部分时，平台会自动改写为最接近的可分析问题（如整体效应、用与不用的比较），在计划里注明改了什么，由您确认。
 
 ### 数据规则
 
@@ -65,6 +78,7 @@
 - The AI model runs locally (Ollama).
 - No data leaves your computer.
 - No online AI service is called.
+- If an AI coding assistant helps you install it (see below): the platform itself still sends nothing, but the assistant is online AI, so keep to the rules in that section.
 
 **Who may use it:** only people who personally hold PhysioNet credentialed access to MIMIC-IV. This repository contains **no MIMIC data**; you need your own `mimic-iv-3.1.zip` from PhysioNet.
 
@@ -85,18 +99,28 @@ You need:
 
 Download the package for your system from the GitHub **Releases** page (https://github.com/mmsongai-tech/mimic-study-workspace/releases/latest , no GitHub account needed), not from the green Code button. The Releases page says which file to download and what to prepare.
 
+### Recommended: let an AI coding assistant guide the installation
+
+We recommend installing this way. An **AI coding assistant** is an AI program on your computer that reads instructions and runs commands for you, for example OpenAI's Codex (needs a ChatGPT account, may cost money); it may not be directly available in mainland China, and similar domestic tools are online AI too, under the same rules. We tried it with Codex: given only this repository's link (https://github.com/mmsongai-tech/mimic-study-workspace) and the location of the MIMIC data file, it guided us through the whole installation, running the guide's commands and reading error messages with us. The data safeguards and the prompt in the guides were added afterwards and have not yet been tested with any assistant.
+
+- **These assistants are online AI too:** they send what they read to their company's servers, and the PhysioNet credentialed data use agreement does not allow MIMIC data to be sent to such services. **You are responsible for what the assistant reads.**
+- **Approving commands does not cover reading files:** what an assistant asks you to approve is usually running commands and changing files; it usually reads files without asking, and Codex by default also runs commands without asking. What protects the data is the assistant following the platform's rules for it, and the folder you open it in.
+- **How:** first place the data file and unzip the package as the guide says, then open the assistant in the package's `source` folder (never in your home folder or the `mimic` folder) and copy the prompt from the guide's section "Recommended: let an AI coding assistant guide the installation" into it.
+- You start the workspace, ask questions and read results yourself; never give analysis results to an online AI tool (see "Data rules" below).
+
 ### What you can ask
 
-This version accepts six kinds of questions:
+This version accepts seven kinds of questions:
 
 - drug vs no drug;
 - drug A vs drug B;
 - a measurement (lab value, vital sign or score) and an outcome;
 - change in a measurement;
+- whether a drug's effect differs by sex or by a condition (interaction test, with the effect in each group);
 - prediction;
 - description of a population.
 
-The question page shows a fill-in format for each. **Not in this version:** dose-response, whether a subgroup or sex changes the effect (interaction), and mediation.
+The question page shows a fill-in format for each. **Not in this version:** dose-response and mediation. Such a part is rewritten automatically into the nearest question this version can analyse (such as the overall effect or use vs no use); the plan says what was changed, and you confirm it.
 
 ### Data rules
 
@@ -114,7 +138,7 @@ When reporting a problem, send only the error text and the name of the step, pri
 
 ## For developers / 开发者
 
-- Repository rules: [AGENTS.md](AGENTS.md).
+- Repository rules: [AGENTS.md](AGENTS.md). Its first section is for AI assistants that help someone install or run the tool; [CLAUDE.md](CLAUDE.md) points Claude Code to it. The client package also has `.claude/settings.json` and `.cursorignore`, which keep Claude Code's and Cursor's own file tools out of `.local` and zip files (the release export adds them; the development repository has neither).
 - Scope and standards: [docs/PROJECT_BRIEF.md](docs/PROJECT_BRIEF.md), [docs/DELIVERY_PIPELINE.md](docs/DELIVERY_PIPELINE.md) (evidence levels L1–L5), [docs/ENGINEERING_STANDARD.md](docs/ENGINEERING_STANDARD.md).
 - Setup details and the run folder layout: [docs/SETUP_NEW_MACHINE.md](docs/SETUP_NEW_MACHINE.md).
 - Checks: `npm run typecheck`, `npm test`.

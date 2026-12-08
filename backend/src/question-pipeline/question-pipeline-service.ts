@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
-import { isVariableDefinition } from "../variable-mapping/index.js";
-import { restateAssumptions, StudyFramingError } from "../study-framing/index.js";
-import { acceptKey, broaderAssumption, chooseMappingOption, clarificationOffers, decide, defineAssumption, fidelityStops, mappingOptions, readingAssumption, type ClarificationRecord, type ClarifyPolicy, type MappingClarificationRecord, type ReadingCatalog } from "../question-clarification/index.js";
+import { frameAnalysisKey, restateAssumptions, StudyFramingError } from "../study-framing/index.js";
+import { acceptKey, chooseMappingOption, clarificationOffers, decide, defaultMappingOption, fidelityStops, mappingOptions, mappingStatement, readingAssumption, type ClarificationRecord, type ClarifyPolicy, type MappingClarificationRecord, type ReadingCatalog } from "../question-clarification/index.js";
 import type { ProposedDefinition } from "../variable-definitions/index.js";
 import { modelNotResponding, type StructuredChatAudit } from "../model-output/index.js";
 import { compileStudyPlans, parseHorizon, STUDY_SPEC_COMPILER_VERSION, type CompiledStudyPlan, type StudyFrame, type StudyFrameSet, type StudyType } from "../study-framing/index.js";
@@ -10,9 +9,11 @@ import { buildStudyProtocol, STUDY_PROTOCOL_VERSION } from "../study-protocol/in
 import { offerTimeOptions, retimeWindows } from "./time-options.js";
 import { adjustForMultiplicity, type MultiplicityAdjustment } from "./multiplicity.js";
 import { applyQuestionScope, inQuestionScope } from "./question-scope.js";
+import { addNearestAnswerable } from "./nearest-answerable.js";
 import type { ExecutionManifest } from "../execution-manifest/index.js";
+import { LocalDataError } from "../clinical-data/index.js";
 import { manifestNotModelled, outcomeTypeOf, plannedNotModelled, preparePlan, runPreparedPlan, withNotModelled, type PlanExecutionDependencies, type PlanOutcome } from "./plan-execution.js";
-import { lockIsIntact, lockQuestionPlan, PlanLockError, resolvedOptions, type DesignOptions, type DraftPlan, type LockedQuestionPlan, type PlanChoices, type QuestionPlanDraft } from "./question-plan.js";
+import { lockIsIntact, lockQuestionPlan, PlanLockError, resolvedOptions, unusedInPlan, type DesignOptions, type DraftPlan, type LockedQuestionPlan, type PlanChoices, type QuestionPlanDraft } from "./question-plan.js";
 
 export interface QuestionRunResult {
   schema_version: "1.0.0";
@@ -34,7 +35,7 @@ export interface QuestionRunResult {
 
 /** Decides which composite-outcome components MIMIC can measure (supplied by mimic-limitations at composition). */
 export type OutcomeComponentAssessor = (components: Array<{ text: string; label_en?: string; category?: import("../study-framing/index.js").SlotCategory }>) => {
-  kept: Array<{ text: string; concept_en: string; substituted_from?: string }>;
+  kept: Array<{ text: string; concept_en: string; substituted_from?: string; concept_zh?: string; reason?: { en: string; zh: string } }>;
   excluded: Array<{ text: string; reason: { en: string; zh: string } }>;
 };
 
@@ -52,6 +53,11 @@ export interface QuestionPipelineDependencies extends PlanExecutionDependencies 
   framing: { frame(question: string): Promise<{ frame_set: StudyFrameSet; audits: StructuredChatAudit[] }> };
   /** The study types this release plans (configuration `question_scope`); an aim of another type is reported unanswered with the reason. Undefined allows every type. */
   allowed_study_types?: readonly StudyType[];
+  /**
+   * Rewrites an aim of a type outside `allowed_study_types` into the nearest aims of allowed types (configuration
+   * `question_scope.nearest_answerable`), at most `max_aims_per_question` new aims; undefined or 0: no rewriting.
+   */
+  nearest_answerable?: { max_aims_per_question: number };
   /** Readings offered when an outcome names nothing measurable ("efficacy"); without it such an aim stops for clarification as before. */
   clarification_readings?: ReadingCatalog;
   /** Drafts a definition from the dictionary for a term the mapping only partly covers, and saves a chosen one so the plan can be prepared again. */
@@ -101,6 +107,13 @@ const modelNotRespondingAmbiguity = (model: string): StudyFrame["ambiguities"][n
  * Runs a research question end to end: framing, deterministic plan compilation, and independent execution of
  * every plan. A blocked or failed plan never stops the others; every terminal state carries its reason.
  */
+/** The words of a plan that failed: a problem with the local data (a missing table or column) in each language, anything else as it is. */
+const failureMessage = (error: unknown): { en: string; zh: string } => {
+  if (error instanceof LocalDataError) return { en: error.en, zh: error.zh };
+  const message = error instanceof Error ? error.message : "Unexpected failure.";
+  return { en: message, zh: `运行出错：${message}` };
+};
+
 export class QuestionPipelineService {
   constructor(private readonly dependencies: QuestionPipelineDependencies) {}
 
@@ -123,6 +136,35 @@ export class QuestionPipelineService {
     outcome.components_resolved = assessment.kept;
   }
 
+  /**
+   * A single outcome MIMIC-IV cannot record as written (cardiovascular death: no cause of death is recorded) is analysed as the
+   * substitute the limitation names (all-cause death), the same rule the components of a composite follow, with the reason and its
+   * caveat on the aim. An aim that then asks what another already asks (also one a composite reduced to a single outcome) is answered
+   * there (same analysis key as dropDuplicateFrames).
+   */
+  private substituteSingleOutcomes(frames: StudyFrame[]): StudyFrame[] {
+    const assess = this.dependencies.assess_outcome_components; if (!assess) return frames;
+    let changed = false;
+    for (const frame of frames) {
+      const outcome = frame.outcome;
+      if (!outcome || outcome.components?.length) continue;
+      const [kept] = assess([{ text: outcome.text, ...(outcome.normalized ? { label_en: outcome.normalized.label_en, category: outcome.normalized.category } : {}) }]).kept;
+      if (!kept?.substituted_from) continue;
+      const chinese = /\p{Script=Han}/u.test(outcome.text);
+      frame.outcome = { ...outcome, text: chinese && kept.concept_zh ? kept.concept_zh : kept.concept_en, qualified_text: outcome.qualified_text ?? outcome.text, normalized: { label_en: kept.concept_en, category: "outcome" } };
+      frame.assumptions.push(`“${outcome.text}” is analysed as ${kept.concept_en}: ${kept.reason?.en ?? "it is the closest outcome MIMIC-IV records."} （“${outcome.text}”按${kept.concept_zh ?? kept.concept_en}分析：${kept.reason?.zh ?? "这是 MIMIC-IV 记录的最接近的结局。"}）`);
+      changed = true;
+    }
+    if (!changed && frames.length < 2) return frames;
+    // Ids stay as they are: choices recorded earlier (mapping clarifications) name aims by id.
+    const seen = new Map<string, StudyFrame>();
+    return frames.filter((frame) => {
+      const key = frameAnalysisKey(frame); const earlier = seen.get(key);
+      if (earlier) { earlier.assumptions.push(`The aim “${frame.sub_question}” asks the same analysis and is answered here.`); return false; }
+      seen.set(key, frame); return true;
+    });
+  }
+
   /** One aim per component that cannot be combined (known only from undated diagnosis codes), after the composite itself. */
   private splitExcludedComponents(frames: StudyFrame[]): StudyFrame[] {
     const assess = this.dependencies.assess_outcome_components; if (!assess) return frames;
@@ -139,12 +181,20 @@ export class QuestionPipelineService {
         const part = structuredClone(frame);
         part.frame_id = `f${next++}`;
         part.sub_question = `${frame.sub_question}（${item.text}）`;
-        part.status = "ready";
+        // A part is measurable on its own, which answers OUTCOME_NOT_MEASURABLE only: any other question about the aim still stands.
         part.ambiguities = part.ambiguities.filter(({ code }) => code !== "OUTCOME_NOT_MEASURABLE");
+        if (!part.ambiguities.some(({ code, slot }) => (code === "SLOT_MISSING" && slot !== "population") || code === "VAGUE_OUTCOME" || code === "NOT_IN_MIMIC")) part.status = "ready";
         const known = normalized.get(item.text);
         part.outcome = { text: item.text, verbatim: false, ...(known ? { normalized: { label_en: known.label_en, category: known.category } } : {}) };
         part.assumptions = [...part.assumptions.filter((text) => !text.includes("is not combined into the composite")), `“${item.text}” is one part of “${outcome.text}”. It is known only from diagnosis codes of the admission, which carry no date, so it is analysed on its own as an association with that diagnosis, not combined with the other parts.`];
         result.push(part);
+      }
+      // (After the parts are cloned, so they do not carry it.) A composite left with one measurable part once the others are split off is that one outcome, so it is analysed (and
+      // compared with the question's other aims) as that outcome: "心血管事件" whose only dated part is death is a death aim.
+      if (own && assessment.kept.length === 1 && assessment.excluded.length) {
+        const [only] = assessment.kept; const known = normalized.get(only!.text);
+        frame.outcome = { text: only!.text, verbatim: outcome.verbatim, qualified_text: outcome.qualified_text ?? outcome.text, ...(known ? { normalized: { label_en: known.label_en, category: known.category } } : {}) };
+        frame.assumptions.push(`Of the parts of “${outcome.text}”, only “${only!.text}” can be dated as an outcome, so this aim analyses “${only!.text}”; the other parts are analysed on their own. （“${outcome.text}”中只有“${only!.text}”能作为有时间顺序的结局，因此本目标分析“${only!.text}”，其余部分单独分析。）`);
       }
       if (!own && !assessment.excluded.length) result.push(frame);
     }
@@ -185,17 +235,23 @@ export class QuestionPipelineService {
    */
   /**
    * Prepares one plan. A variable that only partly matches the question is offered up to three ways on (a narrower definition drafted
-   * from the dictionary, the broader concept, stopping); a test run may choose one, and the plan is then prepared again.
+   * from the dictionary, the broader concept, stopping); a test run may choose one, and the plan is then prepared again. When nobody
+   * chooses, the question stays open and the plan waits for the researcher (the broader concept, when sound in every other respect, is
+   * marked as the recommended answer); whatever is chosen is stated in the plan's own assumptions, which the plan page and the report show.
    */
   private async prepareWithClarification(plan: CompiledStudyPlan, frame: StudyFrame, asked: string, policy: ClarifyPolicy, accepted: Set<string>, records: MappingClarificationRecord[]): Promise<Awaited<ReturnType<typeof preparePlan>>> {
     let prepared = await preparePlan(plan, this.dependencies, accepted);
+    // Without a dictionary to draft definitions from, the broader concept and stopping are still offered.
     const proposal = this.dependencies.mapping_proposal;
-    if (!proposal) return prepared;
     const found: MappingClarificationRecord[] = [];
     for (const stop of fidelityStops(prepared.mapping ?? [], true)) {
-      const record: MappingClarificationRecord = { plan_id: plan.plan_id, frame_id: frame.frame_id, role: stop.role, term: stop.term, ...(stop.candidate ? { candidate: stop.candidate } : {}), uncovered: stop.uncovered,
-        options: await mappingOptions(stop, (term, role) => proposal.propose(term, role)) };
-      if (accepted.has(acceptKey(stop.role, stop.term))) record.chosen = { option_id: "broader", by: "user" };
+      const record: MappingClarificationRecord = { plan_id: plan.plan_id, frame_id: frame.frame_id, role: stop.role, term: stop.term, ...(stop.written ? { written: stop.written } : {}), ...(stop.candidate ? { candidate: stop.candidate } : {}), uncovered: stop.uncovered,
+        options: await mappingOptions(stop, async (term, role) => proposal?.propose(term, role)) };
+      const defaultOption = defaultMappingOption({ ...(stop.default_option ? { default_option: stop.default_option } : {}), options: record.options });
+      if (defaultOption) record.default_option = defaultOption;
+      // An accepted broader concept keeps who accepted it (the researcher, a test policy or the default reading of an earlier plan).
+      const key = acceptKey(stop.role, stop.term);
+      if (accepted.has(key)) record.chosen = { option_id: "broader", by: records.find((other) => acceptKey(other.role, other.term) === key && other.chosen?.option_id === "broader")?.chosen?.by ?? "user" };
       // A term nothing matched and no definition could be drafted for has no way on to offer; the blocker already says so.
       if (!stop.candidate && record.options.length === 1) continue;
       found.push(record);
@@ -207,16 +263,23 @@ export class QuestionPipelineService {
         if (choice) {
           record.chosen = { option_id: choice, by: policy === "first" ? "automatic_first" : "automatic_random" };
           const offered = record.options.find(({ option_id }) => option_id === choice);
-          if (choice === "define" && offered?.proposal) { await proposal.define(offered.proposal); changed = true; }
+          if (choice === "define" && offered?.proposal) { await proposal?.define(offered.proposal); changed = true; }
           if (choice === "broader") { accepted.add(acceptKey(record.role, record.term)); changed = true; }
         }
+        // Nobody chose: the question stays open for the researcher. The broader concept is only the recommended answer (default_option);
+        // it is never taken silently, because the dropped words may change what is analysed (心衰 in 心衰再入院).
       }
-      if (record.chosen?.option_id === "broader") frame.assumptions.push(broaderAssumption(record));
-      const defined = record.options.find(({ option_id }) => option_id === "define")?.proposal;
-      if (record.chosen?.option_id === "define" && defined) frame.assumptions.push(defineAssumption(record, defined));
+      const statement = mappingStatement(record);
+      if (statement && !frame.assumptions.includes(statement)) frame.assumptions.push(statement);
       if (!records.some((other) => other.frame_id === record.frame_id && other.role === record.role && other.term === record.term)) records.push(record);
     }
     if (changed) prepared = await preparePlan(plan, this.dependencies, accepted);
+    // The statements belong to this plan: the plan page and the report read the plan's own assumptions, not the frame's.
+    const statements = found.map(mappingStatement).filter((statement): statement is string => Boolean(statement));
+    if (statements.length && prepared.kind === "prepared") {
+      const spec = prepared.study_spec ?? plan.study_spec;
+      prepared = { ...prepared, study_spec: { ...spec, assumptions: [...new Set([...(spec.assumptions ?? []), ...statements])] } };
+    }
     return prepared;
   }
 
@@ -249,9 +312,12 @@ export class QuestionPipelineService {
       }
     }
     const question = asked;
-    frame_set.frames = this.splitExcludedComponents(frame_set.frames);
+    frame_set.frames = this.substituteSingleOutcomes(this.splitExcludedComponents(frame_set.frames));
+    // An aim of a kind this release does not analyse is rewritten into the nearest aims of kinds it does; the rewritten aims then
+    // take every step below (answerability, compilation, mapping) like any framed aim, and the user confirms them with the rest.
+    frame_set.frames = addNearestAnswerable(frame_set.frames, this.dependencies.allowed_study_types, this.dependencies.nearest_answerable?.max_aims_per_question ?? 0);
     for (const frame of frame_set.frames) { this.resolveCompositeOutcome(frame); this.applyAnswerability(frame); this.noteUnaccounted(frame); }
-    // Last, so that the scope reason is the first one an excluded aim shows.
+    // Last, so that the scope reason is the first one an excluded aim shows (and names only rewrites that are ready).
     applyQuestionScope(frame_set.frames, this.dependencies.allowed_study_types);
     const compiled = frame_set.frames.flatMap((frame) => compileStudyPlans(frame, frame_set.original_question).map((plan) => ({ plan, frame })));
     const plans: DraftPlan[] = [];
@@ -260,22 +326,26 @@ export class QuestionPipelineService {
       let prepared: Awaited<ReturnType<typeof preparePlan>>;
       try { prepared = await this.prepareWithClarification(plan, frame, asked, request.clarify ?? "ask", accepted, mappingClarifications); }
       catch (error) {
-        const message = error instanceof Error ? error.message : "Unexpected failure.";
-        prepared = withNotModelled<PlanOutcome>({ plan_id: plan.plan_id, frame_id: plan.frame_id, study_spec: plan.study_spec, status: "failed", stage_reached: "mapping", blockers: [{ stage: "mapping", code: "UNEXPECTED_FAILURE", message: { en: message, zh: `运行出错：${message}` } }] }, plannedNotModelled(plan));
+        prepared = withNotModelled<PlanOutcome>({ plan_id: plan.plan_id, frame_id: plan.frame_id, study_spec: plan.study_spec, status: "failed", stage_reached: "mapping", blockers: [{ stage: "mapping", code: "UNEXPECTED_FAILURE", message: failureMessage(error) }] }, plannedNotModelled(plan));
       }
       if (prepared.kind === "prepared") {
+        // Notes about how a variable was read go to the frame and to the plan's own assumptions: the plan page and the report read the latter.
+        const notes: string[] = [];
         // A dose asked of a drug that only prescription records describe: the records carry no administered amount.
         const summed = (plan.study_spec.exposure_or_predictors ?? []).find(({ role, aggregation }) => role === "exposure" && aggregation === "sum");
         if (summed && prepared.mapping?.some(({ role, selected }) => role === "exposure" && selected?.table.endsWith("prescriptions"))) {
-          const note = `Prescription records carry no administered amount, so “${summed.name}” is the number of prescription records in the first 24 hours, not a dose. （处方记录没有实际给药量，这里用前 24 小时的处方条数代替剂量。）`;
-          if (!frame.assumptions.includes(note)) frame.assumptions.push(note);
+          notes.push(`Prescription records carry no administered amount, so “${summed.name}” is the number of prescription records in the first 24 hours, not a dose. （处方记录没有实际给药量，这里用前 24 小时的处方条数代替剂量。）`);
         }
         // A variable a researcher defined is used at once, and the report says it has not been reviewed (docs/decisions/0009).
         for (const variable of prepared.mapping ?? []) {
           const chosen = variable.selected;
-          if (!chosen || !isVariableDefinition(chosen) || ["validated", "clinician_confirmed"].includes(chosen.status)) continue;
-          const note = `“${chosen.label}” is a variable defined by a researcher or the team and not yet reviewed by a clinician. （“${chosen.label}”是研究者或团队定义的变量，尚未经临床医生审核。）`;
-          if (!frame.assumptions.includes(note)) frame.assumptions.push(note);
+          if (!chosen?.awaiting_clinician_review) continue;
+          notes.push(`“${chosen.label}” is a variable defined by a researcher or the team and not yet reviewed by a clinician. （“${chosen.label}”是研究者或团队定义的变量，尚未经临床医生审核。）`);
+        }
+        for (const note of notes) if (!frame.assumptions.includes(note)) frame.assumptions.push(note);
+        if (notes.length) {
+          const spec = prepared.study_spec ?? plan.study_spec;
+          prepared = { ...prepared, study_spec: { ...spec, assumptions: [...new Set([...(spec.assumptions ?? []), ...notes])] } };
         }
       }
       const designOptions = designOptionsFor(plan);
@@ -299,6 +369,7 @@ export class QuestionPipelineService {
       model_audit: audits,
       ...(clarifications.length ? { clarifications } : {}),
       ...(mappingClarifications.length ? { mapping_clarifications: mappingClarifications } : {}),
+      ...(() => { const unused = unusedInPlan({ question, frame_set, plans }); return unused.numbers.length || unused.concepts.length ? { unused_in_plan: unused } : {}; })(),
     };
   }
 
@@ -362,8 +433,7 @@ export class QuestionPipelineService {
             outcome.method_note = { en: `The confirmed method ${wanted} could not run on this cohort (${reason}); ${outcome.chosen_method} was used instead.`, zh: `确认的方法 ${wanted} 无法在该队列上运行（${reasonZh}），改用 ${outcome.chosen_method}。` };
           }
         } catch (error) {
-          const message = error instanceof Error ? error.message : "Unexpected failure.";
-          outcome = withNotModelled<PlanOutcome>({ plan_id: plan.plan_id, frame_id: plan.frame_id, study_spec: plan.study_spec, protocol, status: "failed", stage_reached: "cohort", blockers: [{ stage: "cohort", code: "UNEXPECTED_FAILURE", message: { en: message, zh: `运行出错：${message}` } }] } as PlanOutcome, manifestNotModelled(plan, appliedManifest, appliedMethod));
+          outcome = withNotModelled<PlanOutcome>({ plan_id: plan.plan_id, frame_id: plan.frame_id, study_spec: plan.study_spec, protocol, status: "failed", stage_reached: "cohort", blockers: [{ stage: "cohort", code: "UNEXPECTED_FAILURE", message: failureMessage(error) }] } as PlanOutcome, manifestNotModelled(plan, appliedManifest, appliedMethod));
         }
       }
       outcomes.push(outcome);

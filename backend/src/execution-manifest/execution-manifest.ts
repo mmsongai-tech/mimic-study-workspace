@@ -10,7 +10,7 @@ export type ExecutionValueRule =
   | { kind: "weighted_amount"; id_column: string; value_column: string; unit_column: string; conversions: Array<{ item_id: number; unit: string; factor: number }> }
   | { kind: "codes"; code_column: string; version_column: string; codes: Array<{ code: string; version: 9 | 10 }> }
   /** A record counts when `column` has one of `values` and every `also` filter holds (e.g. item 228332 and value "Positive"). */
-  | { kind: "matching_values"; column: string; values: string[]; also?: Array<{ column: string; values: string[] }> }
+  | { kind: "matching_values"; column: string; values: string[]; also?: Array<{ column: string; values: string[] }>; except?: Array<{ column: string; values: string[] }> }
   | { kind: "code_score"; code_column: string; version_column: string; groups: Array<{ group_id: string; weight: number; code_prefixes: Array<{ prefix: string; version: 9 | 10 }>; supersedes?: string[] }> };
 
 export interface ExecutionManifestSource { id: string; schema: "mimiciv_hosp" | "mimiciv_icu" | "mimiciv_derived"; table: string; required_columns: string[]; }
@@ -67,7 +67,8 @@ const buildValueRule = (role: ExecutionManifestVariable["role"], mapping: Variab
   if (source.score_groups?.length) return { kind: "code_score", code_column: "icd_code", version_column: "icd_version", groups: source.score_groups.map(({ group_id, weight, code_prefixes, supersedes }) => ({ group_id, weight, code_prefixes, ...(supersedes?.length ? { supersedes } : {}) })) };
   if (source.value_filters?.length) {
     const [first, ...rest] = source.value_filters;
-    return { kind: "matching_values", column: first!.column, values: [...first!.values], ...(rest.length ? { also: rest.map(({ column, values }) => ({ column, values: [...values] })) } : {}) };
+    return { kind: "matching_values", column: first!.column, values: [...first!.values], ...(rest.length ? { also: rest.map(({ column, values }) => ({ column, values: [...values] })) } : {}),
+      ...(source.excluded_values?.length ? { except: source.excluded_values.map(({ column, values }) => ({ column, values: [...values] })) } : {}) };
   }
   if (source.amount_conversions?.length) return { kind: "weighted_amount", id_column: "itemid", value_column: "amount", unit_column: "amountuom", conversions: source.amount_conversions.map(({ item_id, unit, factor }) => ({ item_id, unit, factor })) };
   if (source.item_ids?.length) return { kind: "item_ids", id_column: "itemid", ids: [...source.item_ids], value_column: source.columns.includes("valuenum") ? "valuenum" : source.columns.find((column) => !technicalColumns.has(column)) ?? "value" };
@@ -113,8 +114,16 @@ export const compileExecutionManifest = (input: { study: StudySpec; mapping: Stu
     // Aggregate evidence backs unreviewed mappings and verifies units/categories of comparisons; a validated or
     // clinician-confirmed mapping used as a presence condition (concept, event) does not need it.
     const presenceCondition = !assessed.semantic_condition || assessed.semantic_condition.kind === "concept" || assessed.semantic_condition.kind === "event_exists";
-    const trustedPresence = (mapping.status === "validated" || mapping.status === "clinician_confirmed") && presenceCondition;
-    if (assessed.condition_id && !profile && !trustedPresence) { blockers.push({ code: "DATA_EVIDENCE_MISSING", role: assessed.role, condition_id: assessed.condition_id, requested_label: assessed.requested_term, message: `No aggregate local-data evidence is frozen for condition ${assessed.condition_id}.` }); continue; }
+    const reviewedMapping = mapping.status === "validated" || mapping.status === "clinician_confirmed";
+    const trustedPresence = reviewedMapping && presenceCondition;
+    // A cut-off on a reviewed measurement whose recorded unit is declared ("乳酸>2 mmol/L" on lactate in mmol/L) needs no aggregate
+    // profile: the declared unit answers the unit question, and large tables (labevents) are too big to scan online for one.
+    const declaredUnit = mapping.definition.unit;
+    const cutoff = requestedSemanticCondition?.kind === "numeric_comparison" ? requestedSemanticCondition : undefined;
+    const sameUnit = (left: string, right: string): boolean => left.replace(/\s+/gu, "").toLocaleLowerCase() === right.replace(/\s+/gu, "").toLocaleLowerCase();
+    if (cutoff && !profile && reviewedMapping && declaredUnit && cutoff.unit && !sameUnit(cutoff.unit, declaredUnit)) { blockers.push({ code: "UNIT_CONFLICT", role: assessed.role, ...(assessed.condition_id ? { condition_id: assessed.condition_id } : {}), requested_label: assessed.requested_term, message: `The cut-off for ${assessed.requested_term} is written in ${cutoff.unit}, but its values are recorded in ${declaredUnit}; restate the cut-off in ${declaredUnit}.` }); continue; }
+    const trustedCutoff = Boolean(cutoff && reviewedMapping && declaredUnit && mapping.value_type === "continuous");
+    if (assessed.condition_id && !profile && !trustedPresence && !trustedCutoff) { blockers.push({ code: "DATA_EVIDENCE_MISSING", role: assessed.role, condition_id: assessed.condition_id, requested_label: assessed.requested_term, message: `No aggregate local-data evidence is frozen for condition ${assessed.condition_id}.` }); continue; }
     if (profile && profile.matched_record_count === 0) { blockers.push({ code: "NO_MATCHED_RECORDS", role: assessed.role, ...(assessed.condition_id ? { condition_id: assessed.condition_id } : {}), requested_label: assessed.requested_term, message: `The frozen mapping has no matching local records for ${assessed.requested_term}.` }); continue; }
     if (requestedSemanticCondition?.kind === "numeric_comparison" && requestedSemanticCondition.unit && rule.kind === "item_ids" && profile?.units.length && !profile.units.some(({ value }) => value.toLocaleLowerCase() === requestedSemanticCondition.unit!.toLocaleLowerCase())) { blockers.push({ code: "UNIT_CONFLICT", role: assessed.role, ...(assessed.condition_id ? { condition_id: assessed.condition_id } : {}), requested_label: assessed.requested_term, message: `Observed units do not contain the requested unit for condition ${assessed.condition_id}.` }); continue; }
     if (categoryConditionForEvidence?.kind === "category_comparison" && profile && !semanticCodeHintsVerified(mapping) && !categoryConditionForEvidence.values.every((value) => profile.top_values.some((observed) => observed.value.toLocaleLowerCase() === value.toLocaleLowerCase()))) { blockers.push({ code: "CATEGORY_VALUE_UNVERIFIED", role: assessed.role, ...(assessed.condition_id ? { condition_id: assessed.condition_id } : {}), requested_label: assessed.requested_term, message: `One or more requested categories are not present in the privacy-safe aggregate profile for condition ${assessed.condition_id}.` }); continue; }

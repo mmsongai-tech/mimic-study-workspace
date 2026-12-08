@@ -2,7 +2,8 @@
 # Starts the MIMIC Study Workspace (the question workspace) on http://127.0.0.1:9000 with the model and archive you choose.
 #   MIMIC_LOCAL_ARCHIVE=/path/to/mimic-iv-3.1.zip MIMIC_LOCAL_MODEL_PROFILE=qwen2.5:32b-instruct-q4_K_M bash scripts/start-workspace.sh
 # Results and reports are written to QUESTION_WORKSPACE_RUNS_DIR (default .local/question-workspace/runs).
-# It first checks Node, the web page, the archive and the model, and stops with the fix (Chinese, then English).
+# It first checks Node, the web page, the archive and its contents (the data check) and the model, and stops with the fix (Chinese,
+# then English); a data warning is printed and the start goes on.
 set -eu
 # A relative archive path names a file from the folder the script was started in; make it absolute before moving to the repository.
 case "${MIMIC_LOCAL_ARCHIVE:-}" in ""|/*) ;; *) export MIMIC_LOCAL_ARCHIVE="$PWD/${MIMIC_LOCAL_ARCHIVE#./}" ;; esac
@@ -26,6 +27,16 @@ page="${QUESTION_WORKSPACE_STATIC_ROOT:-frontend/question-workspace/dist}/index.
 
 archive="${MIMIC_LOCAL_ARCHIVE:-}"
 archive_check "$archive" start || stop "$archive_zh" "$archive_en"
+# What is inside the zip (docs/DATA_REQUIREMENTS.md): a problem stops here with the fix; a warning is printed and the start goes on.
+if ! data_check "$archive" start; then
+  printf '%s' "$data_error" | tail -n 5 >&2
+  stop "数据检查没有运行（错误信息见上方），通常是安装没有完成。请重新完成${install_step_zh}，然后再启动。" \
+    "The data check did not run (see the error above), usually because the installation is not complete. Do $install_step_en again, then start again."
+fi
+data_print_start
+[ "$data_verdict" = block ] && exit 1
+# The server does not check this archive a second time (backend/src/entrypoints/question-workspace-server.ts).
+export QUESTION_WORKSPACE_DATA_CHECKED="$archive"
 
 # The model service answers at the configured base URL and lists the configured model. The local model is never reached
 # through a proxy: http_proxy/https_proxy/all_proxy are often set (for example in mainland China) and would intercept it.

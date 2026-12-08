@@ -1,7 +1,7 @@
 import * as React from "react";
 import { AlertTriangle, ArrowLeft, CheckCircle2, Search, Trash2, XCircle } from "lucide-react";
 import { useLang } from "@/hooks/use-lang";
-import { cn } from "@/lib/utils";
+import { cn, formatCount } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -17,7 +17,8 @@ type Mode = "measure" | "event" | "infusion";
 const MEASURE_TABLES = new Set(["labevents", "chartevents"]);
 const hitKey = (hit: SearchHit): string => hit.id !== undefined ? `${hit.table}:${hit.id}` : hit.code ? `${hit.code}|${hit.version}` : hit.label;
 const slug = (text: string): string => text.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 60);
-const count = (value: number): string => value.toLocaleString("en-US");
+// Admission and record counts follow the small-count rule, as everywhere else on the page.
+const count = formatCount;
 
 const Field = ({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }) => (
   <label className="block space-y-1">

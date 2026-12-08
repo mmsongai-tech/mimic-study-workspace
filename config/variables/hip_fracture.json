@@ -1,0 +1,1269 @@
+{
+  "schema_version": "1.0.0",
+  "version": "1.0.0",
+  "status": "team_reviewed",
+  "author": "platform-team",
+  "definition_id": "hip_fracture",
+  "kind": "diagnosis",
+  "labels": {
+    "en": "Hip fracture",
+    "zh": "髋部骨折"
+  },
+  "synonyms": [
+    "hip fracture",
+    "hip fractures",
+    "fracture of the hip",
+    "proximal femur fracture",
+    "femoral neck fracture",
+    "intertrochanteric fracture",
+    "髋骨骨折",
+    "股骨颈骨折",
+    "股骨粗隆间骨折",
+    "股骨近端骨折"
+  ],
+  "meaning": "Coded fracture of the proximal femur: neck, trochanteric and subtrochanteric (ICD-9 820; ICD-10 S72.0–S72.2, initial encounters only, so a follow-up visit for an old fracture is not counted). Diagnosis codes carry no date.",
+  "diagnosis": {
+    "codes": [
+      {
+        "code": "82000",
+        "version": 9
+      },
+      {
+        "code": "82001",
+        "version": 9
+      },
+      {
+        "code": "82002",
+        "version": 9
+      },
+      {
+        "code": "82003",
+        "version": 9
+      },
+      {
+        "code": "82009",
+        "version": 9
+      },
+      {
+        "code": "82010",
+        "version": 9
+      },
+      {
+        "code": "82011",
+        "version": 9
+      },
+      {
+        "code": "82012",
+        "version": 9
+      },
+      {
+        "code": "82013",
+        "version": 9
+      },
+      {
+        "code": "82019",
+        "version": 9
+      },
+      {
+        "code": "82020",
+        "version": 9
+      },
+      {
+        "code": "82021",
+        "version": 9
+      },
+      {
+        "code": "82022",
+        "version": 9
+      },
+      {
+        "code": "82030",
+        "version": 9
+      },
+      {
+        "code": "82031",
+        "version": 9
+      },
+      {
+        "code": "82032",
+        "version": 9
+      },
+      {
+        "code": "8208",
+        "version": 9
+      },
+      {
+        "code": "8209",
+        "version": 9
+      },
+      {
+        "code": "S720",
+        "version": 10
+      },
+      {
+        "code": "S7200",
+        "version": 10
+      },
+      {
+        "code": "S72001",
+        "version": 10
+      },
+      {
+        "code": "S72001A",
+        "version": 10
+      },
+      {
+        "code": "S72001B",
+        "version": 10
+      },
+      {
+        "code": "S72001C",
+        "version": 10
+      },
+      {
+        "code": "S72002",
+        "version": 10
+      },
+      {
+        "code": "S72002A",
+        "version": 10
+      },
+      {
+        "code": "S72002B",
+        "version": 10
+      },
+      {
+        "code": "S72002C",
+        "version": 10
+      },
+      {
+        "code": "S72009",
+        "version": 10
+      },
+      {
+        "code": "S72009A",
+        "version": 10
+      },
+      {
+        "code": "S72009B",
+        "version": 10
+      },
+      {
+        "code": "S72009C",
+        "version": 10
+      },
+      {
+        "code": "S7201",
+        "version": 10
+      },
+      {
+        "code": "S72011",
+        "version": 10
+      },
+      {
+        "code": "S72011A",
+        "version": 10
+      },
+      {
+        "code": "S72011B",
+        "version": 10
+      },
+      {
+        "code": "S72011C",
+        "version": 10
+      },
+      {
+        "code": "S72012",
+        "version": 10
+      },
+      {
+        "code": "S72012A",
+        "version": 10
+      },
+      {
+        "code": "S72012B",
+        "version": 10
+      },
+      {
+        "code": "S72012C",
+        "version": 10
+      },
+      {
+        "code": "S72019",
+        "version": 10
+      },
+      {
+        "code": "S72019A",
+        "version": 10
+      },
+      {
+        "code": "S72019B",
+        "version": 10
+      },
+      {
+        "code": "S72019C",
+        "version": 10
+      },
+      {
+        "code": "S7202",
+        "version": 10
+      },
+      {
+        "code": "S72021",
+        "version": 10
+      },
+      {
+        "code": "S72021A",
+        "version": 10
+      },
+      {
+        "code": "S72021B",
+        "version": 10
+      },
+      {
+        "code": "S72021C",
+        "version": 10
+      },
+      {
+        "code": "S72022",
+        "version": 10
+      },
+      {
+        "code": "S72022A",
+        "version": 10
+      },
+      {
+        "code": "S72022B",
+        "version": 10
+      },
+      {
+        "code": "S72022C",
+        "version": 10
+      },
+      {
+        "code": "S72023",
+        "version": 10
+      },
+      {
+        "code": "S72023A",
+        "version": 10
+      },
+      {
+        "code": "S72023B",
+        "version": 10
+      },
+      {
+        "code": "S72023C",
+        "version": 10
+      },
+      {
+        "code": "S72024",
+        "version": 10
+      },
+      {
+        "code": "S72024A",
+        "version": 10
+      },
+      {
+        "code": "S72024B",
+        "version": 10
+      },
+      {
+        "code": "S72024C",
+        "version": 10
+      },
+      {
+        "code": "S72025",
+        "version": 10
+      },
+      {
+        "code": "S72025A",
+        "version": 10
+      },
+      {
+        "code": "S72025B",
+        "version": 10
+      },
+      {
+        "code": "S72025C",
+        "version": 10
+      },
+      {
+        "code": "S72026",
+        "version": 10
+      },
+      {
+        "code": "S72026A",
+        "version": 10
+      },
+      {
+        "code": "S72026B",
+        "version": 10
+      },
+      {
+        "code": "S72026C",
+        "version": 10
+      },
+      {
+        "code": "S7203",
+        "version": 10
+      },
+      {
+        "code": "S72031",
+        "version": 10
+      },
+      {
+        "code": "S72031A",
+        "version": 10
+      },
+      {
+        "code": "S72031B",
+        "version": 10
+      },
+      {
+        "code": "S72031C",
+        "version": 10
+      },
+      {
+        "code": "S72032",
+        "version": 10
+      },
+      {
+        "code": "S72032A",
+        "version": 10
+      },
+      {
+        "code": "S72032B",
+        "version": 10
+      },
+      {
+        "code": "S72032C",
+        "version": 10
+      },
+      {
+        "code": "S72033",
+        "version": 10
+      },
+      {
+        "code": "S72033A",
+        "version": 10
+      },
+      {
+        "code": "S72033B",
+        "version": 10
+      },
+      {
+        "code": "S72033C",
+        "version": 10
+      },
+      {
+        "code": "S72034",
+        "version": 10
+      },
+      {
+        "code": "S72034A",
+        "version": 10
+      },
+      {
+        "code": "S72034B",
+        "version": 10
+      },
+      {
+        "code": "S72034C",
+        "version": 10
+      },
+      {
+        "code": "S72035",
+        "version": 10
+      },
+      {
+        "code": "S72035A",
+        "version": 10
+      },
+      {
+        "code": "S72035B",
+        "version": 10
+      },
+      {
+        "code": "S72035C",
+        "version": 10
+      },
+      {
+        "code": "S72036",
+        "version": 10
+      },
+      {
+        "code": "S72036A",
+        "version": 10
+      },
+      {
+        "code": "S72036B",
+        "version": 10
+      },
+      {
+        "code": "S72036C",
+        "version": 10
+      },
+      {
+        "code": "S7204",
+        "version": 10
+      },
+      {
+        "code": "S72041",
+        "version": 10
+      },
+      {
+        "code": "S72041A",
+        "version": 10
+      },
+      {
+        "code": "S72041B",
+        "version": 10
+      },
+      {
+        "code": "S72041C",
+        "version": 10
+      },
+      {
+        "code": "S72042",
+        "version": 10
+      },
+      {
+        "code": "S72042A",
+        "version": 10
+      },
+      {
+        "code": "S72042B",
+        "version": 10
+      },
+      {
+        "code": "S72042C",
+        "version": 10
+      },
+      {
+        "code": "S72043",
+        "version": 10
+      },
+      {
+        "code": "S72043A",
+        "version": 10
+      },
+      {
+        "code": "S72043B",
+        "version": 10
+      },
+      {
+        "code": "S72043C",
+        "version": 10
+      },
+      {
+        "code": "S72044",
+        "version": 10
+      },
+      {
+        "code": "S72044A",
+        "version": 10
+      },
+      {
+        "code": "S72044B",
+        "version": 10
+      },
+      {
+        "code": "S72044C",
+        "version": 10
+      },
+      {
+        "code": "S72045",
+        "version": 10
+      },
+      {
+        "code": "S72045A",
+        "version": 10
+      },
+      {
+        "code": "S72045B",
+        "version": 10
+      },
+      {
+        "code": "S72045C",
+        "version": 10
+      },
+      {
+        "code": "S72046",
+        "version": 10
+      },
+      {
+        "code": "S72046A",
+        "version": 10
+      },
+      {
+        "code": "S72046B",
+        "version": 10
+      },
+      {
+        "code": "S72046C",
+        "version": 10
+      },
+      {
+        "code": "S7205",
+        "version": 10
+      },
+      {
+        "code": "S72051",
+        "version": 10
+      },
+      {
+        "code": "S72051A",
+        "version": 10
+      },
+      {
+        "code": "S72051B",
+        "version": 10
+      },
+      {
+        "code": "S72051C",
+        "version": 10
+      },
+      {
+        "code": "S72052",
+        "version": 10
+      },
+      {
+        "code": "S72052A",
+        "version": 10
+      },
+      {
+        "code": "S72052B",
+        "version": 10
+      },
+      {
+        "code": "S72052C",
+        "version": 10
+      },
+      {
+        "code": "S72059",
+        "version": 10
+      },
+      {
+        "code": "S72059A",
+        "version": 10
+      },
+      {
+        "code": "S72059B",
+        "version": 10
+      },
+      {
+        "code": "S72059C",
+        "version": 10
+      },
+      {
+        "code": "S7206",
+        "version": 10
+      },
+      {
+        "code": "S72061",
+        "version": 10
+      },
+      {
+        "code": "S72061A",
+        "version": 10
+      },
+      {
+        "code": "S72061B",
+        "version": 10
+      },
+      {
+        "code": "S72061C",
+        "version": 10
+      },
+      {
+        "code": "S72062",
+        "version": 10
+      },
+      {
+        "code": "S72062A",
+        "version": 10
+      },
+      {
+        "code": "S72062B",
+        "version": 10
+      },
+      {
+        "code": "S72062C",
+        "version": 10
+      },
+      {
+        "code": "S72063",
+        "version": 10
+      },
+      {
+        "code": "S72063A",
+        "version": 10
+      },
+      {
+        "code": "S72063B",
+        "version": 10
+      },
+      {
+        "code": "S72063C",
+        "version": 10
+      },
+      {
+        "code": "S72064",
+        "version": 10
+      },
+      {
+        "code": "S72064A",
+        "version": 10
+      },
+      {
+        "code": "S72064B",
+        "version": 10
+      },
+      {
+        "code": "S72064C",
+        "version": 10
+      },
+      {
+        "code": "S72065",
+        "version": 10
+      },
+      {
+        "code": "S72065A",
+        "version": 10
+      },
+      {
+        "code": "S72065B",
+        "version": 10
+      },
+      {
+        "code": "S72065C",
+        "version": 10
+      },
+      {
+        "code": "S72066",
+        "version": 10
+      },
+      {
+        "code": "S72066A",
+        "version": 10
+      },
+      {
+        "code": "S72066B",
+        "version": 10
+      },
+      {
+        "code": "S72066C",
+        "version": 10
+      },
+      {
+        "code": "S7209",
+        "version": 10
+      },
+      {
+        "code": "S72091",
+        "version": 10
+      },
+      {
+        "code": "S72091A",
+        "version": 10
+      },
+      {
+        "code": "S72091B",
+        "version": 10
+      },
+      {
+        "code": "S72091C",
+        "version": 10
+      },
+      {
+        "code": "S72092",
+        "version": 10
+      },
+      {
+        "code": "S72092A",
+        "version": 10
+      },
+      {
+        "code": "S72092B",
+        "version": 10
+      },
+      {
+        "code": "S72092C",
+        "version": 10
+      },
+      {
+        "code": "S72099",
+        "version": 10
+      },
+      {
+        "code": "S72099A",
+        "version": 10
+      },
+      {
+        "code": "S72099B",
+        "version": 10
+      },
+      {
+        "code": "S72099C",
+        "version": 10
+      },
+      {
+        "code": "S721",
+        "version": 10
+      },
+      {
+        "code": "S7210",
+        "version": 10
+      },
+      {
+        "code": "S72101",
+        "version": 10
+      },
+      {
+        "code": "S72101A",
+        "version": 10
+      },
+      {
+        "code": "S72101B",
+        "version": 10
+      },
+      {
+        "code": "S72101C",
+        "version": 10
+      },
+      {
+        "code": "S72102",
+        "version": 10
+      },
+      {
+        "code": "S72102A",
+        "version": 10
+      },
+      {
+        "code": "S72102B",
+        "version": 10
+      },
+      {
+        "code": "S72102C",
+        "version": 10
+      },
+      {
+        "code": "S72109",
+        "version": 10
+      },
+      {
+        "code": "S72109A",
+        "version": 10
+      },
+      {
+        "code": "S72109B",
+        "version": 10
+      },
+      {
+        "code": "S72109C",
+        "version": 10
+      },
+      {
+        "code": "S7211",
+        "version": 10
+      },
+      {
+        "code": "S72111",
+        "version": 10
+      },
+      {
+        "code": "S72111A",
+        "version": 10
+      },
+      {
+        "code": "S72111B",
+        "version": 10
+      },
+      {
+        "code": "S72111C",
+        "version": 10
+      },
+      {
+        "code": "S72112",
+        "version": 10
+      },
+      {
+        "code": "S72112A",
+        "version": 10
+      },
+      {
+        "code": "S72112B",
+        "version": 10
+      },
+      {
+        "code": "S72112C",
+        "version": 10
+      },
+      {
+        "code": "S72113",
+        "version": 10
+      },
+      {
+        "code": "S72113A",
+        "version": 10
+      },
+      {
+        "code": "S72113B",
+        "version": 10
+      },
+      {
+        "code": "S72113C",
+        "version": 10
+      },
+      {
+        "code": "S72114",
+        "version": 10
+      },
+      {
+        "code": "S72114A",
+        "version": 10
+      },
+      {
+        "code": "S72114B",
+        "version": 10
+      },
+      {
+        "code": "S72114C",
+        "version": 10
+      },
+      {
+        "code": "S72115",
+        "version": 10
+      },
+      {
+        "code": "S72115A",
+        "version": 10
+      },
+      {
+        "code": "S72115B",
+        "version": 10
+      },
+      {
+        "code": "S72115C",
+        "version": 10
+      },
+      {
+        "code": "S72116",
+        "version": 10
+      },
+      {
+        "code": "S72116A",
+        "version": 10
+      },
+      {
+        "code": "S72116B",
+        "version": 10
+      },
+      {
+        "code": "S72116C",
+        "version": 10
+      },
+      {
+        "code": "S7212",
+        "version": 10
+      },
+      {
+        "code": "S72121",
+        "version": 10
+      },
+      {
+        "code": "S72121A",
+        "version": 10
+      },
+      {
+        "code": "S72121B",
+        "version": 10
+      },
+      {
+        "code": "S72121C",
+        "version": 10
+      },
+      {
+        "code": "S72122",
+        "version": 10
+      },
+      {
+        "code": "S72122A",
+        "version": 10
+      },
+      {
+        "code": "S72122B",
+        "version": 10
+      },
+      {
+        "code": "S72122C",
+        "version": 10
+      },
+      {
+        "code": "S72123",
+        "version": 10
+      },
+      {
+        "code": "S72123A",
+        "version": 10
+      },
+      {
+        "code": "S72123B",
+        "version": 10
+      },
+      {
+        "code": "S72123C",
+        "version": 10
+      },
+      {
+        "code": "S72124",
+        "version": 10
+      },
+      {
+        "code": "S72124A",
+        "version": 10
+      },
+      {
+        "code": "S72124B",
+        "version": 10
+      },
+      {
+        "code": "S72124C",
+        "version": 10
+      },
+      {
+        "code": "S72125",
+        "version": 10
+      },
+      {
+        "code": "S72125A",
+        "version": 10
+      },
+      {
+        "code": "S72125B",
+        "version": 10
+      },
+      {
+        "code": "S72125C",
+        "version": 10
+      },
+      {
+        "code": "S72126",
+        "version": 10
+      },
+      {
+        "code": "S72126A",
+        "version": 10
+      },
+      {
+        "code": "S72126B",
+        "version": 10
+      },
+      {
+        "code": "S72126C",
+        "version": 10
+      },
+      {
+        "code": "S7213",
+        "version": 10
+      },
+      {
+        "code": "S72131",
+        "version": 10
+      },
+      {
+        "code": "S72131A",
+        "version": 10
+      },
+      {
+        "code": "S72131B",
+        "version": 10
+      },
+      {
+        "code": "S72131C",
+        "version": 10
+      },
+      {
+        "code": "S72132",
+        "version": 10
+      },
+      {
+        "code": "S72132A",
+        "version": 10
+      },
+      {
+        "code": "S72132B",
+        "version": 10
+      },
+      {
+        "code": "S72132C",
+        "version": 10
+      },
+      {
+        "code": "S72133",
+        "version": 10
+      },
+      {
+        "code": "S72133A",
+        "version": 10
+      },
+      {
+        "code": "S72133B",
+        "version": 10
+      },
+      {
+        "code": "S72133C",
+        "version": 10
+      },
+      {
+        "code": "S72134",
+        "version": 10
+      },
+      {
+        "code": "S72134A",
+        "version": 10
+      },
+      {
+        "code": "S72134B",
+        "version": 10
+      },
+      {
+        "code": "S72134C",
+        "version": 10
+      },
+      {
+        "code": "S72135",
+        "version": 10
+      },
+      {
+        "code": "S72135A",
+        "version": 10
+      },
+      {
+        "code": "S72135B",
+        "version": 10
+      },
+      {
+        "code": "S72135C",
+        "version": 10
+      },
+      {
+        "code": "S72136",
+        "version": 10
+      },
+      {
+        "code": "S72136A",
+        "version": 10
+      },
+      {
+        "code": "S72136B",
+        "version": 10
+      },
+      {
+        "code": "S72136C",
+        "version": 10
+      },
+      {
+        "code": "S7214",
+        "version": 10
+      },
+      {
+        "code": "S72141",
+        "version": 10
+      },
+      {
+        "code": "S72141A",
+        "version": 10
+      },
+      {
+        "code": "S72141B",
+        "version": 10
+      },
+      {
+        "code": "S72141C",
+        "version": 10
+      },
+      {
+        "code": "S72142",
+        "version": 10
+      },
+      {
+        "code": "S72142A",
+        "version": 10
+      },
+      {
+        "code": "S72142B",
+        "version": 10
+      },
+      {
+        "code": "S72142C",
+        "version": 10
+      },
+      {
+        "code": "S72143",
+        "version": 10
+      },
+      {
+        "code": "S72143A",
+        "version": 10
+      },
+      {
+        "code": "S72143B",
+        "version": 10
+      },
+      {
+        "code": "S72143C",
+        "version": 10
+      },
+      {
+        "code": "S72144",
+        "version": 10
+      },
+      {
+        "code": "S72144A",
+        "version": 10
+      },
+      {
+        "code": "S72144B",
+        "version": 10
+      },
+      {
+        "code": "S72144C",
+        "version": 10
+      },
+      {
+        "code": "S72145",
+        "version": 10
+      },
+      {
+        "code": "S72145A",
+        "version": 10
+      },
+      {
+        "code": "S72145B",
+        "version": 10
+      },
+      {
+        "code": "S72145C",
+        "version": 10
+      },
+      {
+        "code": "S72146",
+        "version": 10
+      },
+      {
+        "code": "S72146A",
+        "version": 10
+      },
+      {
+        "code": "S72146B",
+        "version": 10
+      },
+      {
+        "code": "S72146C",
+        "version": 10
+      },
+      {
+        "code": "S722",
+        "version": 10
+      },
+      {
+        "code": "S7221",
+        "version": 10
+      },
+      {
+        "code": "S7221XA",
+        "version": 10
+      },
+      {
+        "code": "S7221XB",
+        "version": 10
+      },
+      {
+        "code": "S7221XC",
+        "version": 10
+      },
+      {
+        "code": "S7222",
+        "version": 10
+      },
+      {
+        "code": "S7222XA",
+        "version": 10
+      },
+      {
+        "code": "S7222XB",
+        "version": 10
+      },
+      {
+        "code": "S7222XC",
+        "version": 10
+      },
+      {
+        "code": "S7223",
+        "version": 10
+      },
+      {
+        "code": "S7223XA",
+        "version": 10
+      },
+      {
+        "code": "S7223XB",
+        "version": 10
+      },
+      {
+        "code": "S7223XC",
+        "version": 10
+      },
+      {
+        "code": "S7224",
+        "version": 10
+      },
+      {
+        "code": "S7224XA",
+        "version": 10
+      },
+      {
+        "code": "S7224XB",
+        "version": 10
+      },
+      {
+        "code": "S7224XC",
+        "version": 10
+      },
+      {
+        "code": "S7225",
+        "version": 10
+      },
+      {
+        "code": "S7225XA",
+        "version": 10
+      },
+      {
+        "code": "S7225XB",
+        "version": 10
+      },
+      {
+        "code": "S7225XC",
+        "version": 10
+      },
+      {
+        "code": "S7226",
+        "version": 10
+      },
+      {
+        "code": "S7226XA",
+        "version": 10
+      },
+      {
+        "code": "S7226XB",
+        "version": 10
+      },
+      {
+        "code": "S7226XC",
+        "version": 10
+      }
+    ]
+  }
+}

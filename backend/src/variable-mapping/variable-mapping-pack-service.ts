@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { VariableMappingRecord } from "./variable-mapping.js";
 import type { VariableMappingRepository } from "./variable-mapping-repository.js";
 import type { VariableMappingPack } from "./file-variable-mapping-pack-repository.js";
@@ -9,6 +10,9 @@ import type { VariableMappingPack } from "./file-variable-mapping-pack-repositor
  */
 const seedContent = (mapping: Pick<VariableMappingRecord, "labels" | "synonyms" | "category" | "value_type" | "definition" | "sources" | "status">): string =>
   JSON.stringify({ status: mapping.status, labels: mapping.labels, synonyms: mapping.synonyms, category: mapping.category, value_type: mapping.value_type, definition: mapping.definition, sources: mapping.sources });
+
+/** Digest of what a pack entry controls; config/mappings/*.versions.json records it per version so an edit without a raised version fails a test. */
+export const seedContentDigest = (mapping: Parameters<typeof seedContent>[0]): string => createHash("sha256").update(seedContent(mapping)).digest("hex");
 
 export class VariableMappingPackService {
   constructor(private readonly dependencies: { pack: { load(): Promise<VariableMappingPack> }; mappings: VariableMappingRepository; now?: () => string }) {}

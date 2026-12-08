@@ -1,28 +1,19 @@
-import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, rename, stat, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { streamArchiveRows } from "../clinical-data/index.js";
+import { listArchiveMembers, streamArchiveRows, tableMembers } from "../clinical-data/index.js";
 import { VariableMappingError } from "./variable-mapping.js";
 import { terminologyDictionariesForCategory } from "./mimic-data-domain-catalog.js";
 import type { ClinicalTermExpansion, MimicTerminologyMatch, MimicTerminologySearchGateway } from "./terminology-gateway.js";
 
 const dictionaries = [
-  { dictionary: "d_labitems" as const, suffix: "/hosp/d_labitems.csv.gz", id: "itemid", label: "label" },
-  { dictionary: "d_items" as const, suffix: "/icu/d_items.csv.gz", id: "itemid", label: "label" },
-  { dictionary: "d_icd_diagnoses" as const, suffix: "/hosp/d_icd_diagnoses.csv.gz", id: "icd_code", label: "long_title", version: "icd_version" },
-  { dictionary: "d_icd_procedures" as const, suffix: "/hosp/d_icd_procedures.csv.gz", id: "icd_code", label: "long_title", version: "icd_version" },
-  { dictionary: "prescriptions_drug" as const, suffix: "/hosp/prescriptions.csv.gz", id: "drug", label: "drug" },
+  { dictionary: "d_labitems" as const, module: "hosp", table: "d_labitems", id: "itemid", label: "label" },
+  { dictionary: "d_items" as const, module: "icu", table: "d_items", id: "itemid", label: "label" },
+  { dictionary: "d_icd_diagnoses" as const, module: "hosp", table: "d_icd_diagnoses", id: "icd_code", label: "long_title", version: "icd_version" },
+  { dictionary: "d_icd_procedures" as const, module: "hosp", table: "d_icd_procedures", id: "icd_code", label: "long_title", version: "icd_version" },
+  { dictionary: "prescriptions_drug" as const, module: "hosp", table: "prescriptions", id: "drug", label: "drug" },
 ] as const;
 const genericSearchWords = new Set(["blood", "serum", "plasma", "level", "measurement", "value", "patient", "patients"]);
-const archiveMembers = async (archivePath: string): Promise<string[]> => new Promise((resolve, reject) => {
-  const child = spawn("unzip", ["-Z1", archivePath], { stdio: ["ignore", "pipe", "ignore"] });
-  const chunks: Buffer[] = [];
-  child.stdout.on("data", (chunk: Buffer) => chunks.push(chunk));
-  child.once("error", reject);
-  child.once("close", (code) => code === 0 ? resolve(Buffer.concat(chunks).toString("utf8").split(/\r?\n/u).filter(Boolean)) : reject(new Error("archive inspection failed")));
-});
-
 /** Searches only local MIMIC dictionary members and never exposes patient rows. */
 export class LocalArchiveMimicTerminologySearchClient implements MimicTerminologySearchGateway {
   private readonly cache = new Map<string, MimicTerminologyMatch[]>();
@@ -111,8 +102,8 @@ export class LocalArchiveMimicTerminologySearchClient implements MimicTerminolog
   }
 
   private async memberFor(dictionary: typeof dictionaries[number]): Promise<string | undefined> {
-    const members = await (this.members ??= archiveMembers(this.archivePath));
-    const matchingMembers = members.filter((member) => member.endsWith(dictionary.suffix));
+    const members = await (this.members ??= listArchiveMembers(this.archivePath));
+    const matchingMembers = tableMembers(members, dictionary.module, dictionary.table);
     if (matchingMembers.length > 1) throw new Error("dictionary member is not unique");
     return matchingMembers[0];
   }

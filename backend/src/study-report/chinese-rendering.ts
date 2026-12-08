@@ -107,6 +107,7 @@ export const exposureDefinition = (variable: Variable, spec: Spec, zh: ZhLabeler
   const contrast = variable.contrast;
   if (demographic?.has(key(variable.name)) && contrast?.kind !== "threshold" && contrast?.kind !== "binary_presence" && !variable.aggregation) return `${name}：${DEMOGRAPHIC_ZH(name)}`;
   if (contrast?.kind === "threshold") return `${name}：${when}${name}${COMPARISON[contrast.operator]}${contrast.value}${contrast.unit ?? ""}`;
+  if (contrast?.kind === "stated_groups") return `${name}：${when}${variable.aggregation && AGGREGATION[variable.aggregation] ? AGGREGATION[variable.aggregation] : ""}${name}，按所给分组比较（${contrast.groups.map(({ label: group }) => group).join("、")}${contrast.unit ? ` ${contrast.unit}` : ""}）`;
   if (contrast?.kind === "binary_presence" || variable.aggregation === "any") return `${name}：${when}有任何${name}记录`;
   if (variable.aggregation === "sum") return `${name}：${when}${name}的累计量`;
   if (variable.aggregation && AGGREGATION[variable.aggregation]) return `${name}：${when}${AGGREGATION[variable.aggregation]}${name}记录值`;
@@ -156,11 +157,14 @@ export const timeZeroText = (index: NonNullable<Spec["index_time"]>): string => 
 
 /** Estimate labels such as "Drug (IPTW)" or "Drug in Gender = F": the concept is translated, the method tag stays. */
 const LEVEL: Record<string, string> = { yes: "是", no: "否" };
-const TAG: Record<string, string> = { "risk difference": "风险差", overall: "总体" };
+const TAG: Record<string, string> = { "risk difference": "风险差", overall: "总体", "overlap weights": "重叠权重", "IPTW, sensitivity": "IPTW，敏感性分析" };
 /** "Sex: F" (one level of a categorical variable) keeps the level and translates the variable. */
 const levelled = (text: string, zh: ZhLabeler): string => { const level = text.match(/^(.+): (.+)$/u); return level && zh(level[1]!) ? `${label(level[1]!, zh)}：${LEVEL[level[2]!] ?? level[2]}` : label(text, zh); };
 export const estimateLabel = (text: string, zh: ZhLabeler): string => {
   const whole = zh(text); if (whole) return whole;
+  // A Firth estimate is labelled by the estimate it refits ("Drug in Sex = F", "Drug (IPTW)"), which names its patients.
+  const firth = text.match(/^(.+) \(Firth penalised likelihood, sparse data; ([<\d,]+) events exposed \/ ([<\d,]+) unexposed\)$/u);
+  if (firth) return `${estimateLabel(firth[1]!, zh)}（稀疏数据校正，Firth 惩罚似然；暴露组 ${firth[2]} 个结局事件 / 未暴露组 ${firth[3]} 个）`;
   const stratum = text.match(/^(.+) in (.+) = (.+)$/u);
   if (stratum) return `${levelled(stratum[1]!, zh)}（${label(stratum[2]!, zh)} = ${LEVEL[stratum[3]!] ?? stratum[3]}）`;
   const tagged = text.match(/^(.+?) \((.+)\)$/u);
@@ -175,6 +179,11 @@ export const figureCaption = (title: string, zh: ZhLabeler): string => {
   if (title === "Covariate balance before and after weighting") return "加权前后协变量平衡";
   const effect = title.match(/^Effect of (.+?)(?: by (.+))?$/u);
   if (effect) return effect[2] ? `${label(effect[1]!, zh)}的效应（按${label(effect[2], zh)}分层）` : `${label(effect[1]!, zh)}的效应`;
+  if (title === "Characteristics") return "患者特征";
+  const traits = title.match(/^Characteristics by (.+)$/u);
+  if (traits) return `按${label(traits[1]!, zh)}分组的患者特征`;
+  const byGroup = /^Kaplan-Meier/u.test(title) ? null : title.match(/^(.+) by (.+)$/u);
+  if (byGroup) return `按${label(byGroup[2]!, zh)}分组的${label(byGroup[1]!, zh)}`;
   return label(title, zh);
 };
 
@@ -223,39 +232,89 @@ const ASSUMPTIONS: Template[] = [
   [/^Active comparator: the population is patients who received any of (.+) in the first (\d+(?:\.\d+)?) hours; “(.+)” is compared with patients who received (.+) but not “(.+)”\. Patients receiving several listed classes count as exposed to each of them\.$/u, (m) => `活性对照：人群为最初 ${m[2]} 小时内使用过 ${m[1]} 中任意一类的患者；将“${m[3]}”与使用${m[4]}但未使用“${m[5]}”的患者比较。同时使用多个所列类别的患者，对每一类都计为暴露。`],
 ];
 
+/**
+ * A statement written in both languages, Chinese first and then English ("「…」…。 No code carries …"), as the mapping clarification
+ * writes them: one Chinese sentence (it starts with a Chinese character or 「 and ends at its only "。"), then the English sentence,
+ * which may quote the Chinese term. Undefined for any other sentence, such as an English sentence with its Chinese in brackets.
+ */
+export const bilingualParts = (sentence: string): { zh: string; en: string } | undefined => {
+  const match = /^([「\p{Script=Han}][^。]*。)\s+(.+)$/su.exec(sentence.trim());
+  return match && /^[\p{Script=Latin}“"]/u.test(match[2]!) && /\p{Script=Latin}{3}/u.test(match[2]!) ? { zh: match[1]!, en: match[2]!.trim() } : undefined;
+};
+
 /** One assumption sentence in Chinese when its shape is known; the original English sentence otherwise. */
 export const assumptionText = (sentence: string, zh: ZhLabeler): string => {
+  const both = bilingualParts(sentence); if (both) return both.zh;
   for (const [pattern, render] of ASSUMPTIONS) { const match = sentence.match(pattern); if (match) return render(match, zh); }
   return sentence;
 };
+/** One assumption sentence for the English report: the English part of a statement written in both languages, any other unchanged. */
+export const assumptionTextEn = (sentence: string): string => bilingualParts(sentence)?.en ?? sentence;
 
 const WARNINGS: Template[] = [
-  [/^([\d,]+) of ([\d,]+) rows with missing model variables were excluded \(complete-case analysis\)\.$/u, (m) => `${m[2]} 行中有 ${m[1]} 行因模型变量缺失被排除（完整病例分析）。`],
+  // Counts arrive under the small-count rule ("<10" for 1–9), as R writes them.
+  [/^([<\d,]+) of ([<\d,]+) rows with missing model variables were excluded \(complete-case analysis\)\.$/u, (m) => `${m[2]} 行中有 ${m[1]} 行因模型变量缺失被排除（完整病例分析）。`],
   [/^Direct and indirect effects have opposite signs \(inconsistent mediation\); the proportion mediated is not interpretable\.$/u, () => "直接效应与间接效应方向相反（不一致中介）；中介比例无法解释。"],
   [/^Mediation effects for a binary outcome are on the probability \(risk difference\) scale\.$/u, () => "二分类结局的中介效应以概率（风险差）尺度表示。"],
   [/^The total effect's confidence interval includes zero, so the proportion mediated is not interpretable\.$/u, () => "总效应的置信区间包含零，因此中介比例无法解释。"],
+  // Preserve translations of warnings already saved by pilot.2 development builds.
+  [/^A sparse-data \(Firth penalised-likelihood\) odds ratio is added because (.+); its interval is wide and only a rough guide\.$/u, (m, zh) => {
+    const reasons = legacyFirthReasons(m[1]!, zh);
+    return reasons ? `因${reasons}，另加稀疏数据校正（Firth 惩罚似然）比值比；其区间很宽，只能作粗略参考。` : m[0]!;
+  }],
+  [/^A sparse-data \(Firth penalised-likelihood\) odds ratio is added for (.+?) because (.+); it is only a rough guide\.$/u, (m, zh) => {
+    const reasons = firthReasons(m[2]!);
+    return reasons ? `因${reasons}，为${estimateLabel(m[1]!, zh)}另加稀疏数据校正（Firth 惩罚似然）比值比；只能作粗略参考。` : m[0]!;
+  }],
+  // Method library 1.2.0–1.3.0 wrote this sentence (the report leaves it out where that library's Firth estimate did not belong).
+  [/^A group has few events or the usual estimate diverged, so a Firth penalised-likelihood estimate is added; its interval is a Wald interval and wide\.$/u, () => "某一组结局事件很少或常规估计发散，因此另加 Firth 惩罚似然估计；其区间为 Wald 区间，较宽。"],
+  [/^Stratum (.+) = (.+) has no (exposed|unexposed) patients, so the effect there cannot be estimated\.$/u, (m, zh) => `亚组 ${label(m[1]!, zh)} = ${LEVEL[m[2]!] ?? m[2]} 中没有${m[3] === "exposed" ? "暴露" : "未暴露"}患者，因此无法估计该亚组的效应。`],
+  [/^Inverse probability weights left the groups unbalanced \(maximum SMD ([\d.]+)\), so overlap weights were used: the estimate is for patients who could plausibly receive either treatment, not the whole cohort\. The IPTW estimate is shown as a sensitivity analysis\.$/u, (m) => `逆概率加权后两组仍不平衡（最大 SMD ${m[1]}），因此改用重叠权重：估计针对的是两种治疗都可能接受的患者，而不是整个队列。IPTW 估计作为敏感性分析列出。`],
+  [/^Stratum (.+) = (.+) has fewer than (\d+) rows and was not estimated\.$/u, (m, zh) => `亚组 ${label(m[1]!, zh)} = ${LEVEL[m[2]!] ?? m[2]} 少于 ${m[3]} 行，未作估计。`],
 ];
+/** Translate the earlier warning shape when reading a previously saved result. */
+const legacyFirthReasons = (text: string, zh: ZhLabeler): string | undefined => {
+  const few = text.match(/^(?:the (exposed|unexposed) group has|both the exposed and the unexposed group have) fewer than (\d+) outcome events(?: and |$)/u);
+  const rest = few ? text.slice(few[0].length) : text;
+  const diverged = rest.match(/^the usual odds ratio diverged or could not be estimated \((.+)\)$/u);
+  if (rest && !diverged) return undefined;
+  return [
+    ...(few ? [few[1] ? `${few[1] === "exposed" ? "暴露组" : "未暴露组"}结局事件少于 ${few[2]} 个` : `暴露组和未暴露组结局事件均少于 ${few[2]} 个`] : []),
+    ...(diverged ? [`常规比值比发散或无法估计（${diverged[1]!.split("; ").map((name) => estimateLabel(name, zh)).join("；")}）`] : []),
+  ].join("，且");
+};
+/** Why a Firth estimate was added (few events in a group, a diverged usual odds ratio, or both), or undefined for an unknown shape. */
+const firthReasons = (text: string): string | undefined => {
+  const few = text.match(/^(?:the (exposed|unexposed) group has|both the exposed and the unexposed group have) fewer than (\d+) outcome events(?: and |$)/u);
+  const rest = few ? text.slice(few[0].length) : text;
+  const diverged = rest === "the usual odds ratio diverged";
+  if (rest && !diverged) return undefined;
+  return [
+    ...(few ? [few[1] ? `${few[1] === "exposed" ? "暴露组" : "未暴露组"}结局事件少于 ${few[2]} 个` : `暴露组和未暴露组结局事件均少于 ${few[2]} 个`] : []),
+    ...(diverged ? ["常规比值比发散"] : []),
+  ].join("，且");
+};
 export const warningText = (sentence: string, zh: ZhLabeler): string => {
   for (const [pattern, render] of WARNINGS) { const match = sentence.match(pattern); if (match) return render(match, zh); }
   return sentence;
 };
 
-/** Observed value / rule text of an automatic check; unknown shapes stay as written. */
+/** Observed value / rule text of an automatic check; unknown shapes stay as written. A count may read "<10" (small-count rule). */
 const CHECK_TEXT: Template[] = [
   [/^(\d+) variables$/u, (m) => `${m[1]} 个变量`],
   [/^every variable takes at least two values$/u, () => "每个变量至少有两个不同取值"],
   [/^none$/u, () => "无"],
   [/^SD ≤ (.+)× the SD implied by the IQR$/u, (m) => `SD ≤ 由四分位距推算 SD 的 ${m[1]} 倍`],
-  [/^([<\d,]+) of ([\d,]+) excluded \((.+)\)$/u, (m) => `${m[2]} 例中 ${m[1]} 例被排除（${m[3]}）`],
+  [/^([<\d,]+) of ([<\d,]+) excluded \((.+)\)$/u, (m) => `${m[2]} 例中 ${m[1]} 例被排除（${m[3]}）`],
   [/^≤ (.+) excluded for missing values$/u, (m) => `≤ ${m[1]} 因缺失被排除`],
   [/^([<\d,]+) exposed \/ ([<\d,]+) unexposed \((.+) exposed\)$/u, (m) => `暴露 ${m[1]} / 未暴露 ${m[2]}（暴露占 ${m[3]}）`],
   [/^each group ≥ (\d+); exposed share (.+)$/u, (m) => `每组 ≥ ${m[1]}；暴露比例 ${m[2]}`],
-  [/^([<\d,]+) of ([\d,]+) \((.+?)\)(?:; (.+) events per parameter)?$/u, (m) => `${m[2]} 中 ${m[1]}（${m[3]}）${m[4] ? `；每个参数 ${m[4]} 个事件` : ""}`],
+  [/^([<\d,]+) of ([<\d,]+) \((.+?)\)(?:; (.+) events per parameter)?$/u, (m) => `${m[2]} 中 ${m[1]}（${m[3]}）${m[4] ? `；每个参数 ${m[4]} 个事件` : ""}`],
   [/^≥ (\d+) events; ≥ (.+) events per parameter$/u, (m) => `≥ ${m[1]} 个事件；每个参数 ≥ ${m[2]} 个事件`],
   [/^(.+%–.+%) for death during the admission in MIMIC-IV$/u, (m) => `MIMIC-IV 中住院期间死亡的常见范围 ${m[1]}`],
   [/^max SMD (.+)$/u, (m) => `最大 SMD ${m[1]}`],
   [/^max SMD ≤ (.+)$/u, (m) => `最大 SMD ≤ ${m[1]}`],
-  [/^effective sample ([\d,]+) of ([\d,]+) \((.+)\)$/u, (m) => `有效样本量 ${m[1]} / ${m[2]}（${m[3]}）`],
+  [/^effective sample ([<\d,]+) of ([<\d,]+) \((.+)\)$/u, (m) => `有效样本量 ${m[1]} / ${m[2]}（${m[3]}）`],
   [/^≥ (.+) of patients$/u, (m) => `≥ ${m[1]} 的患者`],
   [/^global P (.+)$/u, (m) => `全局 P ${m[1]}`],
   [/^ratio between (.+) and (.+)$/u, (m) => `比值介于 ${m[1]} 与 ${m[2]} 之间`],
@@ -264,6 +323,9 @@ const CHECK_TEXT: Template[] = [
   [/^each group ≥ (\d+) for a usable description$/u, (m) => `每组 ≥ ${m[1]} 例方可较准确地描述`],
   [/^(\d+) characteristics$/u, (m) => `${m[1]} 个特征`],
   [/^each recorded for at least (.+) of patients$/u, (m) => `每个特征至少在 ${m[1]} 的患者中有记录`],
+  // The precision check of an association: the estimate with its interval, or without a finite one (a diverged ratio).
+  [/^(.+): (-?[\d.]+) \((?:(-?[\d.]+)–(-?[\d.]+)|(no finite interval))\)$/u, (m, zh) => `${estimateLabel(m[1]!, zh)}：${m[2]}（${m[5] ? "区间不是有限值" : `${m[3]}–${m[4]}`}）`],
+  [/^an interval narrower than a factor of (\d+)$/u, (m) => `区间上限与下限之比小于 ${m[1]}`],
 ];
 export const checkText = (text: string, zh: ZhLabeler): string => {
   for (const [pattern, render] of CHECK_TEXT) { const match = text.match(pattern); if (match) return render(match, zh); }
@@ -276,4 +338,13 @@ export const checkText = (text: string, zh: ZhLabeler): string => {
   const names = text.split(", ");
   if (names.every((name) => zh(name))) return labelList(names, zh);
   return text;
+};
+
+/** A group named "no <exposure>" or "<exposure> < 7" in Chinese: the exposure in the researcher's words, "no" as 无. */
+export const groupNameZh = (group: string, labeler: ZhLabeler): string => {
+  const none = /^no (.+)$/u.exec(group);
+  if (none) return `无${estimateLabel(none[1]!, labeler)}`;
+  const cut = /^(.+?) (<=|>=|<|>|≤|≥) (.+)$/u.exec(group);
+  if (cut) return `${estimateLabel(cut[1]!, labeler)} ${cut[2]!.replace("<=", "≤").replace(">=", "≥")} ${cut[3]}`;
+  return estimateLabel(group, labeler);
 };

@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0.0",
+  "version": "1.0.1",
+  "status": "team_reviewed",
+  "author": "platform-team",
+  "definition_id": "gcs_eye",
+  "kind": "lab_or_chart",
+  "labels": {
+    "en": "GCS eye opening",
+    "zh": "GCS睁眼反应"
+  },
+  "synonyms": [
+    "GCS eye"
+  ],
+  "meaning": "Glasgow Coma Scale eye component charted in the ICU (1–4); the first recorded value of the window.",
+  "items": {
+    "table": "chartevents",
+    "item_ids": [
+      220739
+    ],
+    "valid_range": {
+      "min": 0,
+      "max": 5
+    },
+    "aggregation": "first"
+  }
+}
